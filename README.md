@@ -96,6 +96,11 @@ Health check: `http://localhost:5000/api/health`
 #### Password reset email
 Password recovery sends a 6-digit email OTP that expires after 10 minutes. Configure `PASSWORD_RESET_SECRET`, `RESEND_API_KEY`, and `RESEND_FROM` from `server/.env.example` in the server environment before using the reset flow. The sender address must use a domain verified with Resend.
 
+### Admin credentials and email verification
+Existing admin accounts and password hashes are stored in MongoDB. `ADMIN_EMAIL` and `ADMIN_PASSWORD` are only used to create an initial admin when the database has no admin; setting them does not change an existing account. The application preserves an existing admin account on startup. The `npm run seed` command is for development only and is disabled when `NODE_ENV=production`.
+
+New registrations receive an email verification code that expires after 10 minutes. Verify the sending domain with Resend and configure the required email settings before enabling registration.
+
 ### 3. Frontend Setup
 ```bash
 cd client
@@ -120,6 +125,3 @@ Frontend runs at: `http://localhost:3000`
 - **\$2,000/month Flat Retainer**: Ideal for high-frequency enterprise corporate treasuries.
 - **Basis Point (bps) Profit Split**: Platform retains 20% of net savings realized compared to the high-street commercial bank benchmark.
 
-# Initial Super Admin Credentials
-INITIAL_ADMIN_EMAIL=admin@globaltrade.io
-INITIAL_ADMIN_PASSWORD=Password123!

@@ -3,12 +3,19 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { User } from '../models/User.js';
 import { AppError } from '../middleware/error.js';
-import { assertEmailDeliveryConfigured, sendPasswordResetEmail } from '../services/email.service.js';
+import {
+  assertEmailDeliveryConfigured,
+  sendEmailVerificationEmail,
+  sendPasswordResetEmail,
+} from '../services/email.service.js';
 
 const PASSWORD_RESET_TTL_MS = 10 * 60 * 1000;
 const MAX_PASSWORD_RESET_ATTEMPTS = 5;
+const EMAIL_VERIFICATION_TTL_MS = 10 * 60 * 1000;
+const MAX_EMAIL_VERIFICATION_ATTEMPTS = 5;
 const PASSWORD_RESET_MESSAGE = 'If an account exists for that email, a verification code has been sent.';
 const INVALID_RESET_CODE_MESSAGE = 'Invalid or expired verification code.';
+const INVALID_EMAIL_VERIFICATION_MESSAGE = 'Invalid or expired email verification code.';
 
 const getPasswordResetSecret = () => {
   if (!process.env.PASSWORD_RESET_SECRET) {
@@ -20,6 +27,16 @@ const getPasswordResetSecret = () => {
 const hashPasswordResetOtp = (email, otp) =>
   createHmac('sha256', getPasswordResetSecret()).update(`${email}:${otp}`).digest('hex');
 
+const getEmailVerificationSecret = () => {
+  if (!process.env.EMAIL_VERIFICATION_SECRET) {
+    throw new AppError('Email verification is not configured.', 503);
+  }
+  return process.env.EMAIL_VERIFICATION_SECRET;
+};
+
+const hashEmailVerificationOtp = (email, otp) =>
+  createHmac('sha256', getEmailVerificationSecret()).update(`${email}:${otp}`).digest('hex');
+
 const signToken = (user) =>
   jwt.sign(
     { id: user._id, ver: user.authVersion ?? 0 },
@@ -27,42 +44,175 @@ const signToken = (user) =>
     { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
   );
 
+const createAuthResponse = (user) => ({
+  token: signToken(user),
+  data: {
+    user: {
+      id: user._id,
+      name: user.name,
+      email: user.email,
+      companyName: user.companyName,
+      role: user.role,
+      pricingPlan: user.pricingPlan,
+      basisPointSplitRate: user.basisPointSplitRate,
+    },
+  },
+});
+
 export const register = async (req, res, next) => {
   try {
-    const { name, email, password, companyName, role, pricingPlan, basisPointSplitRate } = req.body;
+    const { name, email, password, companyName } = req.body;
 
-    const existingUser = await User.findOne({ email });
+    getEmailVerificationSecret();
+    assertEmailDeliveryConfigured();
+
+    const normalizedEmail = email.trim().toLowerCase();
+    const existingUser = await User.findOne({ email: normalizedEmail });
     if (existingUser) {
       return next(new AppError('An account with this email already exists', 400));
     }
 
+    const otp = randomInt(100000, 1000000).toString();
     const user = await User.create({
       name,
-      email,
+      email: normalizedEmail,
       password,
+      emailVerified: false,
+      emailVerificationOtpHash: hashEmailVerificationOtp(normalizedEmail, otp),
+      emailVerificationExpiresAt: new Date(Date.now() + EMAIL_VERIFICATION_TTL_MS),
+      emailVerificationAttempts: 0,
       companyName: companyName || 'Global Treasury Corp',
-      role: role || 'treasury_manager',
-      pricingPlan: pricingPlan || 'basis_point_split',
-      basisPointSplitRate: basisPointSplitRate || 20,
+      role: 'treasury_manager',
+      pricingPlan: 'basis_point_split',
+      basisPointSplitRate: 20,
     });
 
-    const token = signToken(user);
+    try {
+      await sendEmailVerificationEmail(normalizedEmail, otp);
+    } catch (error) {
+      try {
+        await User.deleteOne({ _id: user._id, emailVerified: false });
+      } catch (cleanupError) {
+        console.error('Failed to remove an unverified account after email delivery failed:', cleanupError);
+      }
+      console.error('Email verification delivery failed:', error);
+      return next(new AppError('Unable to send a verification email right now.', 503));
+    }
 
-    res.status(201).json({
+    return res.status(201).json({
       status: 'success',
-      token,
-      data: {
-        user: {
-          id: user._id,
-          name: user.name,
-          email: user.email,
-          companyName: user.companyName,
-          role: user.role,
-          pricingPlan: user.pricingPlan,
-          basisPointSplitRate: user.basisPointSplitRate,
-        },
-      },
+      message: 'A verification code was sent to your email. Enter it to activate your account.',
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const verifyEmail = async (req, res, next) => {
+  try {
+    getEmailVerificationSecret();
+
+    const email = req.body.email.trim().toLowerCase();
+    const { otp } = req.body;
+    const user = await User.findOne({ email }).select(
+      '+emailVerificationOtpHash +emailVerificationExpiresAt +emailVerificationAttempts'
+    );
+
+    if (
+      !user ||
+      user.emailVerified ||
+      !user.emailVerificationOtpHash ||
+      !user.emailVerificationExpiresAt ||
+      user.emailVerificationExpiresAt <= new Date() ||
+      user.emailVerificationAttempts >= MAX_EMAIL_VERIFICATION_ATTEMPTS
+    ) {
+      return next(new AppError(INVALID_EMAIL_VERIFICATION_MESSAGE, 400));
+    }
+
+    const storedDigest = Buffer.from(user.emailVerificationOtpHash, 'hex');
+    const submittedDigest = Buffer.from(hashEmailVerificationOtp(email, otp), 'hex');
+    if (
+      storedDigest.length !== submittedDigest.length ||
+      !timingSafeEqual(storedDigest, submittedDigest)
+    ) {
+      await User.updateOne(
+        {
+          _id: user._id,
+          emailVerified: false,
+          emailVerificationOtpHash: user.emailVerificationOtpHash,
+          emailVerificationExpiresAt: { $gt: new Date() },
+          emailVerificationAttempts: { $lt: MAX_EMAIL_VERIFICATION_ATTEMPTS },
+        },
+        { $inc: { emailVerificationAttempts: 1 } }
+      );
+      return next(new AppError(INVALID_EMAIL_VERIFICATION_MESSAGE, 400));
+    }
+
+    const result = await User.updateOne(
+      {
+        _id: user._id,
+        emailVerified: false,
+        emailVerificationOtpHash: user.emailVerificationOtpHash,
+        emailVerificationExpiresAt: { $gt: new Date() },
+        emailVerificationAttempts: { $lt: MAX_EMAIL_VERIFICATION_ATTEMPTS },
+      },
+      {
+        $set: { emailVerified: true, emailVerificationAttempts: 0 },
+        $unset: { emailVerificationOtpHash: 1, emailVerificationExpiresAt: 1 },
+      }
+    );
+    if (result.matchedCount !== 1) {
+      return next(new AppError(INVALID_EMAIL_VERIFICATION_MESSAGE, 400));
+    }
+
+    const verifiedUser = await User.findById(user._id);
+    return res.status(200).json({ status: 'success', ...createAuthResponse(verifiedUser) });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const resendEmailVerification = async (req, res, next) => {
+  try {
+    getEmailVerificationSecret();
+    assertEmailDeliveryConfigured();
+
+    const email = req.body.email.trim().toLowerCase();
+    const user = await User.findOne({ email }).select(
+      '+emailVerificationOtpHash +emailVerificationExpiresAt +emailVerificationAttempts'
+    );
+    const message = 'If an unverified account exists for that email, a verification code has been sent.';
+
+    if (!user || user.emailVerified) {
+      return res.status(200).json({ status: 'success', message });
+    }
+
+    const otp = randomInt(100000, 1000000).toString();
+    const otpHash = hashEmailVerificationOtp(email, otp);
+    user.emailVerificationOtpHash = otpHash;
+    user.emailVerificationExpiresAt = new Date(Date.now() + EMAIL_VERIFICATION_TTL_MS);
+    user.emailVerificationAttempts = 0;
+    await user.save();
+
+    try {
+      await sendEmailVerificationEmail(email, otp);
+    } catch (error) {
+      try {
+        await User.updateOne(
+          { _id: user._id, emailVerificationOtpHash: otpHash, emailVerified: false },
+          {
+            $unset: { emailVerificationOtpHash: 1, emailVerificationExpiresAt: 1 },
+            $set: { emailVerificationAttempts: 0 },
+          }
+        );
+      } catch (cleanupError) {
+        console.error('Failed to clear an undelivered email verification code:', cleanupError);
+      }
+      console.error('Email verification delivery failed:', error);
+      return next(new AppError('Unable to send a verification email right now.', 503));
+    }
+
+    return res.status(200).json({ status: 'success', message });
   } catch (error) {
     next(error);
   }
@@ -76,28 +226,16 @@ export const login = async (req, res, next) => {
       return next(new AppError('Please provide email and password', 400));
     }
 
-    const user = await User.findOne({ email }).select('+password');
+    const user = await User.findOne({ email: email.trim().toLowerCase() }).select('+password');
     if (!user || !(await user.comparePassword(password, user.password))) {
       return next(new AppError('Incorrect email or password', 401));
     }
 
-    const token = signToken(user);
+    if (!user.emailVerified) {
+      return next(new AppError('Please verify your email before signing in.', 403));
+    }
 
-    res.status(200).json({
-      status: 'success',
-      token,
-      data: {
-        user: {
-          id: user._id,
-          name: user.name,
-          email: user.email,
-          companyName: user.companyName,
-          role: user.role,
-          pricingPlan: user.pricingPlan,
-          basisPointSplitRate: user.basisPointSplitRate,
-        },
-      },
-    });
+    res.status(200).json({ status: 'success', ...createAuthResponse(user) });
   } catch (error) {
     next(error);
   }

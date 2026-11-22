@@ -17,6 +17,10 @@ services:
         sync: false
       - key: JWT_SECRET
         generateValue: true
+      - key: EMAIL_VERIFICATION_SECRET
+        generateValue: true
+      - key: PASSWORD_RESET_SECRET
+        generateValue: true
       - key: CORS_ORIGIN
         sync: false
       - key: RESEND_API_KEY

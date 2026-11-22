@@ -10,6 +10,10 @@ dotenv.config();
 
 const seedData = async () => {
   try {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('The seed command is destructive and cannot run in production.');
+    }
+
     const mongoUri = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/cross_border_fx';
     await mongoose.connect(mongoUri);
     console.log('[Seed] Connected to MongoDB.');
@@ -41,8 +45,8 @@ const seedData = async () => {
       basisPointSplitRate: 20, // 20% of customer savings
     });
 
-    console.log(`[Seed] Created Super Admin: ${superAdmin.email} (Password: Password123!)`);
-    console.log(`[Seed] Created Treasury User: ${user.email} (Password: Password123!)`);
+    console.log(`[Seed] Created Super Admin: ${superAdmin.email}`);
+    console.log(`[Seed] Created Treasury User: ${user.email}`);
 
     // 2. Create Global Suppliers
     const suppliers = await Supplier.insertMany([

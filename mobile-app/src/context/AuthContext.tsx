@@ -3,7 +3,7 @@
 // Replaces page-level useState for currentUser in the web version
 // ─────────────────────────────────────────────────────────────────
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { getMeApi, loginApi, registerApi, logoutApi } from '../lib/api';
+import { getMeApi, loginApi, registerApi, verifyEmailApi, logoutApi } from '../lib/api';
 import type { AuthUser, AuthResponse } from '../types/fx';
 
 interface AuthContextValue {
@@ -11,7 +11,8 @@ interface AuthContextValue {
   isLoading: boolean;
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (name: string, email: string, password: string, companyName: string) => Promise<void>;
+  register: (name: string, email: string, password: string, companyName: string) => Promise<string>;
+  verifyEmail: (email: string, otp: string) => Promise<void>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
 }
@@ -44,11 +45,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const register = useCallback(
     async (name: string, email: string, password: string, companyName: string) => {
-      const res: AuthResponse = await registerApi({ name, email, password, companyName });
-      setUser(res.user);
+      return registerApi({ name, email, password, companyName });
     },
     []
   );
+
+  const verifyEmail = useCallback(async (email: string, otp: string) => {
+    const res: AuthResponse = await verifyEmailApi(email, otp);
+    setUser(res.user);
+  }, []);
 
   const logout = useCallback(async () => {
     await logoutApi();
@@ -63,6 +68,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isAuthenticated: !!user,
         login,
         register,
+        verifyEmail,
         logout,
         refresh,
       }}

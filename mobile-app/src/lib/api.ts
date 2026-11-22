@@ -230,7 +230,7 @@ export async function registerApi(payload: {
   email: string;
   password: string;
   companyName?: string;
-}): Promise<AuthResponse> {
+}): Promise<string> {
   const res = await fetch(`${API_BASE_URL}/auth/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -240,9 +240,36 @@ export async function registerApi(payload: {
   const json = await res.json();
   if (!res.ok) throw new Error(json.message || 'Registration failed.');
 
+  return json.message;
+}
+
+export async function verifyEmailApi(
+  email: string,
+  otp: string
+): Promise<AuthResponse> {
+  const res = await fetch(`${API_BASE_URL}/auth/verify-email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, otp }),
+  });
+
+  const json = await res.json();
+  if (!res.ok) throw new Error(json.message || 'Unable to verify your email.');
   if (json.token) await storage.setToken(json.token);
 
   return { token: json.token, user: json.data.user };
+}
+
+export async function resendEmailVerificationApi(email: string): Promise<string> {
+  const res = await fetch(`${API_BASE_URL}/auth/resend-verification`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  });
+
+  const json = await res.json();
+  if (!res.ok) throw new Error(json.message || 'Unable to resend the verification code.');
+  return json.message;
 }
 
 export async function getMeApi(): Promise<AuthResponse['user'] | null> {

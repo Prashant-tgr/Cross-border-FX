@@ -15,6 +15,22 @@ export const assertEmailDeliveryConfigured = () => {
   getResendConfig();
 };
 
+export const sendEmailVerificationEmail = async (email, otp) => {
+  const config = getResendConfig();
+  const resend = new Resend(config.apiKey);
+
+  const { error } = await resend.emails.send({
+    from: config.from,
+    to: email,
+    subject: 'Verify your Cross-Border FX email',
+    text: `Your email verification code is ${otp}. It expires in 10 minutes. If you did not create an account, you can ignore this email.`,
+  });
+
+  if (error) {
+    throw new Error(`Resend API email delivery failed: ${error.message}`);
+  }
+};
+
 export const sendPasswordResetEmail = async (email, otp) => {
   const config = getResendConfig();
   const resend = new Resend(config.apiKey);

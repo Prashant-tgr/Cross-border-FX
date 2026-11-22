@@ -3,6 +3,8 @@ import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import {
   register,
+  verifyEmail,
+  resendEmailVerification,
   login,
   getMe,
   requestPasswordReset,
@@ -19,9 +21,13 @@ const registerSchema = z.object({
     email: z.string().email('Invalid email address'),
     password: z.string().min(6, 'Password must be at least 6 characters'),
     companyName: z.string().optional(),
-    role: z.enum(['admin', 'treasury_manager', 'operator', 'auditor']).optional(),
-    pricingPlan: z.enum(['fixed_retainer', 'basis_point_split']).optional(),
-    basisPointSplitRate: z.number().min(1).max(100).optional(),
+  }),
+});
+
+const emailVerificationSchema = z.object({
+  body: z.object({
+    email: z.string().email('Invalid email address'),
+    otp: z.string().regex(/^\d{6}$/, 'Verification code must be 6 digits'),
   }),
 });
 
@@ -62,7 +68,38 @@ const resetPasswordLimiter = rateLimit({
   message: { status: 'fail', message: 'Too many verification attempts. Please try again later.' },
 });
 
-router.post('/register', validate(registerSchema), register);
+const emailVerificationLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { status: 'fail', message: 'Too many verification attempts. Please try again later.' },
+});
+
+const registerLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { status: 'fail', message: 'Too many registration attempts. Please try again later.' },
+});
+
+const resendEmailVerificationLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 3,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { status: 'fail', message: 'Too many code requests. Please try again later.' },
+});
+
+router.post('/register', registerLimiter, validate(registerSchema), register);
+router.post('/verify-email', emailVerificationLimiter, validate(emailVerificationSchema), verifyEmail);
+router.post(
+  '/resend-verification',
+  resendEmailVerificationLimiter,
+  validate(passwordResetRequestSchema),
+  resendEmailVerification
+);
 router.post('/login', validate(loginSchema), login);
 router.post('/forgot-password', forgotPasswordLimiter, validate(passwordResetRequestSchema), requestPasswordReset);
 router.post('/reset-password', resetPasswordLimiter, validate(passwordResetSchema), resetPassword);

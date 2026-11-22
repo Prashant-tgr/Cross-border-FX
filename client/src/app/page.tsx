@@ -49,6 +49,8 @@ import {
   createAdminCorridor,
   requestPasswordResetApi,
   resetPasswordApi,
+  verifyEmailApi,
+  resendEmailVerificationApi,
   AuthResponse,
 } from '@/lib/api';
 import {
@@ -74,7 +76,9 @@ export default function DashboardPage() {
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
-  const [authMode, setAuthMode] = useState<'login' | 'register' | 'forgot-password' | 'reset-password'>('login');
+  const [authMode, setAuthMode] = useState<
+    'login' | 'register' | 'verify-email' | 'forgot-password' | 'reset-password'
+  >('login');
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
   const [authName, setAuthName] = useState('');
@@ -83,6 +87,7 @@ export default function DashboardPage() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [resetOtp, setResetOtp] = useState('');
+  const [emailVerificationOtp, setEmailVerificationOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [showAuthPassword, setShowAuthPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
@@ -287,16 +292,39 @@ export default function DashboardPage() {
         return;
       }
 
+      if (authMode === 'verify-email') {
+        const res = await verifyEmailApi({
+          email: authEmail.trim(),
+          otp: emailVerificationOtp.trim(),
+        });
+        setCurrentUser(res.user);
+        setIsAuthModalOpen(false);
+        setAuthNotice(null);
+
+        const [supplierData, analyticsData] = await Promise.all([fetchSuppliers(), fetchAnalytics()]);
+        setSuppliers(supplierData);
+        setAnalytics(analyticsData);
+        if (supplierData.length > 0 && !selectedSupplierId) {
+          setSelectedSupplierId(supplierData[0]._id);
+        }
+        return;
+      }
+
       let res: AuthResponse;
       if (authMode === 'login') {
         res = await loginApi(authEmail, authPassword);
       } else if (authMode === 'register') {
-        res = await registerApi({
+        const message = await registerApi({
           name: authName,
           email: authEmail,
           password: authPassword,
           companyName: authCompanyName,
         });
+        setAuthMode('verify-email');
+        setEmailVerificationOtp('');
+        setResendCountdown(RESEND_CODE_COOLDOWN_SECONDS);
+        setAuthNotice(message);
+        return;
       } else {
         throw new Error('Unsupported authentication mode.');
       }
@@ -325,9 +353,16 @@ export default function DashboardPage() {
     setAuthError(null);
     setAuthNotice(null);
     try {
-      const message = await requestPasswordResetApi(authEmail.trim());
+      const message =
+        authMode === 'forgot-password' || authMode === 'reset-password'
+          ? await requestPasswordResetApi(authEmail.trim())
+          : await resendEmailVerificationApi(authEmail.trim());
       setAuthNotice(message);
       setResendCountdown(RESEND_CODE_COOLDOWN_SECONDS);
+      if (authMode === 'login') {
+        setAuthMode('verify-email');
+        setEmailVerificationOtp('');
+      }
     } catch (err: unknown) {
       setAuthError(err instanceof Error ? err.message : 'Unable to resend the verification code.');
     } finally {
@@ -1600,16 +1635,20 @@ export default function DashboardPage() {
                   ? 'Corporate Treasury Login'
                   : authMode === 'register'
                     ? 'Register Treasury Account'
-                    : authMode === 'forgot-password'
-                      ? 'Reset your password'
-                      : 'Verify your email'}
+                    : authMode === 'verify-email'
+                      ? 'Verify your email'
+                      : authMode === 'forgot-password'
+                        ? 'Reset your password'
+                        : 'Verify your email'}
               </h3>
               <p className="text-xs text-slate-400 mt-1">
-                {authMode === 'forgot-password'
-                  ? 'We’ll send a one-time verification code to your corporate email.'
-                  : authMode === 'reset-password'
-                    ? 'Enter the code from your email and choose a new password.'
-                    : 'Access locked quotes, audit reports & commercial remittance execution'}
+                {authMode === 'verify-email'
+                  ? 'Enter the 6-digit code we sent to activate your account.'
+                  : authMode === 'forgot-password'
+                    ? 'We’ll send a one-time verification code to your corporate email.'
+                    : authMode === 'reset-password'
+                      ? 'Enter the code from your email and choose a new password.'
+                      : 'Access locked quotes, audit reports & commercial remittance execution'}
               </p>
             </div>
 
@@ -1663,7 +1702,7 @@ export default function DashboardPage() {
                     required
                     value={authEmail}
                     onChange={(e) => setAuthEmail(e.target.value)}
-                    readOnly={authMode === 'reset-password'}
+                    readOnly={authMode === 'reset-password' || authMode === 'verify-email'}
                     placeholder="name@company.com"
                     className="w-full bg-slate-800 border border-slate-700 rounded-xl pl-9 pr-3 py-2 text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   />
@@ -1693,56 +1732,73 @@ export default function DashboardPage() {
                     </button>
                   </div>
                   {authMode === 'login' && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAuthMode('forgot-password');
-                        setAuthError(null);
-                        setAuthNotice(null);
-                      }}
-                      className="mt-2 text-xs text-emerald-400 hover:text-emerald-300 transition"
-                    >
-                      Forgot password?
-                    </button>
+                    <div className="mt-2 flex items-center justify-between gap-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAuthMode('forgot-password');
+                          setAuthError(null);
+                          setAuthNotice(null);
+                        }}
+                        className="text-xs text-emerald-400 hover:text-emerald-300 transition"
+                      >
+                        Forgot password?
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleResendCode}
+                        disabled={authLoading || isResendingCode || resendCountdown > 0}
+                        className="text-xs text-emerald-400 hover:text-emerald-300 disabled:cursor-not-allowed disabled:opacity-50 transition"
+                      >
+                        Resend verification code
+                      </button>
+                    </div>
                   )}
+                </div>
+              )}
+
+              {(authMode === 'reset-password' || authMode === 'verify-email') && (
+                <div>
+                  <label className="block font-medium text-slate-300 mb-1">Email verification code</label>
+                  <div className="relative">
+                    <Mail className="h-4 w-4 text-slate-500 absolute left-3 top-2.5" />
+                    <input
+                      type="text"
+                      required
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      pattern="[0-9]{6}"
+                      maxLength={6}
+                      value={authMode === 'verify-email' ? emailVerificationOtp : resetOtp}
+                      onChange={(e) => {
+                        const value = e.target.value.replace(/\D/g, '').slice(0, 6);
+                        if (authMode === 'verify-email') setEmailVerificationOtp(value);
+                        else setResetOtp(value);
+                      }}
+                      placeholder="6-digit code"
+                      className="w-full bg-slate-800 border border-slate-700 rounded-xl pl-9 pr-3 py-2 text-slate-200 tracking-widest focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+                  <p className="mt-2 text-[11px] text-slate-400">
+                    If you don’t see the code, check your Spam, Junk, or Promotions folder.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleResendCode}
+                    disabled={authLoading || isResendingCode || resendCountdown > 0}
+                    className="mt-2 text-xs font-medium text-emerald-400 hover:text-emerald-300 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {isResendingCode
+                      ? 'Sending...'
+                      : resendCountdown > 0
+                        ? `Resend code in ${resendCountdown}s`
+                        : 'Resend code'}
+                  </button>
                 </div>
               )}
 
               {authMode === 'reset-password' && (
                 <>
-                  <div>
-                    <label className="block font-medium text-slate-300 mb-1">Email verification code</label>
-                    <div className="relative">
-                      <Mail className="h-4 w-4 text-slate-500 absolute left-3 top-2.5" />
-                      <input
-                        type="text"
-                        required
-                        inputMode="numeric"
-                        autoComplete="one-time-code"
-                        pattern="[0-9]{6}"
-                        maxLength={6}
-                        value={resetOtp}
-                        onChange={(e) => setResetOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                        placeholder="6-digit code"
-                        className="w-full bg-slate-800 border border-slate-700 rounded-xl pl-9 pr-3 py-2 text-slate-200 tracking-widest focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                      />
-                    </div>
-                    <p className="mt-2 text-[11px] text-slate-400">
-                      If you don’t see the code, check your Spam, Junk, or Promotions folder.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={handleResendCode}
-                      disabled={authLoading || isResendingCode || resendCountdown > 0}
-                      className="mt-2 text-xs font-medium text-emerald-400 hover:text-emerald-300 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      {isResendingCode
-                        ? 'Sending...'
-                        : resendCountdown > 0
-                          ? `Resend code in ${resendCountdown}s`
-                          : 'Resend code'}
-                    </button>
-                  </div>
                   <div>
                     <label className="block font-medium text-slate-300 mb-1">New password</label>
                     <div className="relative">
@@ -1779,10 +1835,12 @@ export default function DashboardPage() {
                   : authMode === 'login'
                     ? 'Sign In to Treasury'
                     : authMode === 'register'
-                      ? 'Create Account'
-                      : authMode === 'forgot-password'
-                        ? 'Send verification code'
-                        : 'Reset password'}
+                      ? 'Create Account & Send Code'
+                      : authMode === 'verify-email'
+                        ? 'Verify Email'
+                        : authMode === 'forgot-password'
+                          ? 'Send verification code'
+                          : 'Reset password'}
               </button>
 
               <div className="text-center pt-2">

@@ -23,11 +23,15 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '../constants/theme';
-import { requestPasswordResetApi, resetPasswordApi } from '../lib/api';
+import {
+  requestPasswordResetApi,
+  resetPasswordApi,
+  resendEmailVerificationApi,
+} from '../lib/api';
 
 const RESEND_CODE_COOLDOWN_SECONDS = 60;
 
-type Mode = 'login' | 'register' | 'forgot-password' | 'reset-password';
+type Mode = 'login' | 'register' | 'verify-email' | 'forgot-password' | 'reset-password';
 
 interface LoginScreenProps {
   onSuccess?: () => void;
@@ -36,7 +40,7 @@ interface LoginScreenProps {
 }
 
 export default function LoginScreen({ onSuccess, onClose, onContinueAsGuest }: LoginScreenProps) {
-  const { login, register } = useAuth();
+  const { login, register, verifyEmail } = useAuth();
 
   const [mode, setMode] = useState<Mode>('login');
   const [email, setEmail] = useState('');
@@ -68,12 +72,19 @@ export default function LoginScreen({ onSuccess, onClose, onContinueAsGuest }: L
     setNotice(null);
 
     // Basic validation
-    if (!email.trim() || !password.trim()) {
+    if (
+      !email.trim() ||
+      ((mode === 'login' || mode === 'register') && !password.trim())
+    ) {
       setError('Email and password are required.');
       return;
     }
     if (mode === 'register' && (!name.trim() || !companyName.trim())) {
       setError('Full name and company name are required.');
+      return;
+    }
+    if (mode === 'verify-email' && otp.trim().length !== 6) {
+      setError('Enter the 6-digit code sent to your email.');
       return;
     }
 
@@ -82,7 +93,14 @@ export default function LoginScreen({ onSuccess, onClose, onContinueAsGuest }: L
       if (mode === 'login') {
         await login(email.trim(), password);
       } else if (mode === 'register') {
-        await register(name.trim(), email.trim(), password, companyName.trim());
+        const message = await register(name.trim(), email.trim(), password, companyName.trim());
+        setMode('verify-email');
+        setOtp('');
+        setResendCountdown(RESEND_CODE_COOLDOWN_SECONDS);
+        setNotice(message);
+        return;
+      } else if (mode === 'verify-email') {
+        await verifyEmail(email.trim(), otp.trim());
       }
       onSuccess?.();
     } catch (err: unknown) {
@@ -121,7 +139,14 @@ export default function LoginScreen({ onSuccess, onClose, onContinueAsGuest }: L
     setNotice(null);
     setIsResendingCode(true);
     try {
-      const message = await requestPasswordResetApi(email.trim());
+      const message =
+        mode === 'login' || mode === 'verify-email'
+          ? await resendEmailVerificationApi(email.trim())
+          : await requestPasswordResetApi(email.trim());
+      if (mode === 'login') {
+        setMode('verify-email');
+        setOtp('');
+      }
       setNotice(message);
       setResendCountdown(RESEND_CODE_COOLDOWN_SECONDS);
     } catch (err: unknown) {
@@ -266,7 +291,7 @@ export default function LoginScreen({ onSuccess, onClose, onContinueAsGuest }: L
                 style={styles.input}
                 value={email}
                 onChangeText={setEmail}
-                editable={mode !== 'reset-password'}
+                editable={mode !== 'reset-password' && mode !== 'verify-email'}
                 placeholder="treasury@company.io"
                 placeholderTextColor={Colors.textDim}
                 keyboardType="email-address"
@@ -311,57 +336,73 @@ export default function LoginScreen({ onSuccess, onClose, onContinueAsGuest }: L
                 </View>
               </View>
               {mode === 'login' && (
-                <Pressable
-                  onPress={() => { setMode('forgot-password'); setError(null); setNotice(null); }}
-                  style={styles.forgotBtn}
-                >
-                  <Text style={styles.forgotText}>Forgot password?</Text>
-                </Pressable>
+                <View>
+                  <Pressable
+                    onPress={() => { setMode('forgot-password'); setError(null); setNotice(null); }}
+                    style={styles.forgotBtn}
+                  >
+                    <Text style={styles.forgotText}>Forgot password?</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={handleResendCode}
+                    disabled={loading || isResendingCode || resendCountdown > 0}
+                    style={styles.forgotBtn}
+                  >
+                    <Text style={styles.forgotText}>
+                      {resendCountdown > 0
+                        ? `Resend verification code in ${resendCountdown}s`
+                        : 'Resend verification code'}
+                    </Text>
+                  </Pressable>
+                </View>
               )}
             </>
           )}
 
+          {(mode === 'reset-password' || mode === 'verify-email') && (
+            <View style={styles.fieldGroup}>
+              <Text style={styles.label}>Email verification code</Text>
+              <View style={styles.inputWrap}>
+                <Ionicons name="key-outline" size={16} color={Colors.textDim} style={styles.inputIcon} />
+                <TextInput
+                  style={styles.input}
+                  value={otp}
+                  onChangeText={(value) => setOtp(value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="6-digit code"
+                  placeholderTextColor={Colors.textDim}
+                  keyboardType="number-pad"
+                  maxLength={6}
+                  autoCapitalize="none"
+                  returnKeyType="done"
+                />
+              </View>
+              <Text style={styles.helperText}>
+                If you don’t see the code, check your Spam, Junk, or Promotions folder.
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ disabled: loading || isResendingCode || resendCountdown > 0 }}
+                onPress={handleResendCode}
+                disabled={loading || isResendingCode || resendCountdown > 0}
+                style={({ pressed }) => [
+                  styles.resendBtn,
+                  pressed && styles.pressed,
+                  (loading || isResendingCode || resendCountdown > 0) && styles.disabled,
+                ]}
+              >
+                <Text style={styles.resendText}>
+                  {isResendingCode
+                    ? 'Sending...'
+                    : resendCountdown > 0
+                      ? `Resend code in ${resendCountdown}s`
+                      : 'Resend code'}
+                </Text>
+              </Pressable>
+            </View>
+          )}
+
           {mode === 'reset-password' && (
             <>
-              <View style={styles.fieldGroup}>
-                <Text style={styles.label}>Email verification code</Text>
-                <View style={styles.inputWrap}>
-                  <Ionicons name="key-outline" size={16} color={Colors.textDim} style={styles.inputIcon} />
-                  <TextInput
-                    style={styles.input}
-                    value={otp}
-                    onChangeText={(value) => setOtp(value.replace(/\D/g, '').slice(0, 6))}
-                    placeholder="6-digit code"
-                    placeholderTextColor={Colors.textDim}
-                    keyboardType="number-pad"
-                    maxLength={6}
-                    autoCapitalize="none"
-                    returnKeyType="next"
-                  />
-                </View>
-                <Text style={styles.helperText}>
-                  If you don’t see the code, check your Spam, Junk, or Promotions folder.
-                </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled: loading || isResendingCode || resendCountdown > 0 }}
-                  onPress={handleResendCode}
-                  disabled={loading || isResendingCode || resendCountdown > 0}
-                  style={({ pressed }) => [
-                    styles.resendBtn,
-                    pressed && styles.pressed,
-                    (loading || isResendingCode || resendCountdown > 0) && styles.disabled,
-                  ]}
-                >
-                  <Text style={styles.resendText}>
-                    {isResendingCode
-                      ? 'Sending...'
-                      : resendCountdown > 0
-                        ? `Resend code in ${resendCountdown}s`
-                        : 'Resend code'}
-                  </Text>
-                </Pressable>
-              </View>
               <View style={styles.fieldGroup}>
                 <Text style={styles.label}>New password</Text>
                 <View style={styles.inputWrap}>
@@ -414,7 +455,9 @@ export default function LoginScreen({ onSuccess, onClose, onContinueAsGuest }: L
                 {mode === 'login'
                   ? 'Sign In to Treasury'
                   : mode === 'register'
-                    ? 'Create Account'
+                    ? 'Create Account & Send Code'
+                    : mode === 'verify-email'
+                      ? 'Verify Email'
                     : mode === 'forgot-password'
                       ? 'Send verification code'
                       : 'Reset password'}

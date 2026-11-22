@@ -19,6 +19,31 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 const NODE_ENV = process.env.NODE_ENV || 'development';
 
+const validateProductionConfig = () => {
+  if (NODE_ENV !== 'production') return;
+
+  const missing = [
+    'JWT_SECRET',
+    'EMAIL_VERIFICATION_SECRET',
+    'PASSWORD_RESET_SECRET',
+    'MONGO_URI',
+    'RESEND_API_KEY',
+    'RESEND_FROM',
+  ].filter((key) => !process.env[key]?.trim());
+  if (missing.length > 0) {
+    throw new Error(`Missing required production environment variables: ${missing.join(', ')}`);
+  }
+  if (process.env.JWT_SECRET.length < 32) {
+    throw new Error('JWT_SECRET must be at least 32 characters in production.');
+  }
+  if (process.env.EMAIL_VERIFICATION_SECRET.length < 32) {
+    throw new Error('EMAIL_VERIFICATION_SECRET must be at least 32 characters in production.');
+  }
+  if (process.env.PASSWORD_RESET_SECRET.length < 32) {
+    throw new Error('PASSWORD_RESET_SECRET must be at least 32 characters in production.');
+  }
+};
+
 // 1. Trust Reverse Proxy (Required for AWS ALB, Nginx, Cloudflare, Render, Railway, Heroku)
 app.set('trust proxy', 1);
 
@@ -123,14 +148,31 @@ app.use(errorHandler);
 const ensureInitialData = async () => {
   try {
     // 1. Ensure Super Admin Account
-    const adminEmail = process.env.ADMIN_EMAIL || 'admin@globaltrade.io';
-    const adminExists = await User.findOne({ email: adminEmail });
-    if (!adminExists) {
+    const existingAdmin = await User.findOne({ role: 'admin' });
+    if (existingAdmin) {
+      console.log(`[Auto-Seed] Existing Super Admin retained (${existingAdmin.email}).`);
+    } else {
+      const adminEmail = (
+        process.env.ADMIN_EMAIL || (NODE_ENV === 'production' ? '' : 'admin@globaltrade.io')
+      )
+        .trim()
+        .toLowerCase();
+      const adminPassword =
+        process.env.ADMIN_PASSWORD || (NODE_ENV === 'production' ? '' : 'Password123!');
+      if (!adminEmail || !adminPassword) {
+        throw new Error('Set ADMIN_EMAIL and ADMIN_PASSWORD to provision the initial production admin.');
+      }
+
+      const conflictingUser = await User.findOne({ email: adminEmail });
+      if (conflictingUser) {
+        throw new Error(`Configured ADMIN_EMAIL (${adminEmail}) belongs to a non-admin account.`);
+      }
+
       console.log(`[Auto-Seed] Provisioning Super Admin account (${adminEmail})...`);
       await User.create({
         name: 'Alexander Vance',
         email: adminEmail,
-        password: process.env.ADMIN_PASSWORD || 'Password123!',
+        password: adminPassword,
         companyName: 'Global FX Router Operations',
         role: 'admin',
         pricingPlan: 'fixed_retainer',
@@ -139,20 +181,22 @@ const ensureInitialData = async () => {
       console.log('[Auto-Seed] Super Admin account ready.');
     }
 
-    // 2. Ensure Treasury Manager Account
-    const treasuryExists = await User.findOne({ email: 'treasury@globaltrade.io' });
-    if (!treasuryExists) {
-      console.log('[Auto-Seed] Provisioning Treasury Manager account (treasury@globaltrade.io)...');
-      await User.create({
-        name: 'Elena Rostova',
-        email: process.env.INITIAL_ADMIN_EMAIL || 'treasury@globaltrade.io',
-        password: process.env.INITIAL_ADMIN_PASSWORD || 'Password123!',
-        companyName: 'Apex Industrial Dynamics Ltd.',
-        role: 'treasury_manager',
-        pricingPlan: 'basis_point_split',
-        basisPointSplitRate: 20,
-      });
-      console.log('[Auto-Seed] Treasury Manager account ready.');
+    // Keep demo credentials out of production deployments.
+    if (NODE_ENV !== 'production') {
+      const treasuryExists = await User.findOne({ email: 'treasury@globaltrade.io' });
+      if (!treasuryExists) {
+        console.log('[Auto-Seed] Provisioning Treasury Manager account (treasury@globaltrade.io)...');
+        await User.create({
+          name: 'Elena Rostova',
+          email: 'treasury@globaltrade.io',
+          password: 'Password123!',
+          companyName: 'Apex Industrial Dynamics Ltd.',
+          role: 'treasury_manager',
+          pricingPlan: 'basis_point_split',
+          basisPointSplitRate: 20,
+        });
+        console.log('[Auto-Seed] Treasury Manager account ready.');
+      }
     }
 
     const rateFeedCount = await RateFeed.countDocuments();
@@ -174,6 +218,7 @@ const ensureInitialData = async () => {
     }
   } catch (err) {
     console.warn(`[Auto-Seed Warning] Could not complete auto-seed: ${err.message}`);
+    if (NODE_ENV === 'production') throw err;
   }
 };
 
@@ -181,6 +226,7 @@ const ensureInitialData = async () => {
 let serverInstance;
 
 const startServer = async () => {
+  validateProductionConfig();
   await connectDB();
   await ensureInitialData();
 
