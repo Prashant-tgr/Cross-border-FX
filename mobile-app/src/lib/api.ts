@@ -22,7 +22,7 @@ import type {
 
 // ── Config ────────────────────────────────────────────────────────
 const API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_URL ?? 'https://cross-border-fx.onrender.com/api';
+  process.env.EXPO_PUBLIC_API_URL ?? 'https://api.crossboundary.online/api';
 
 // ── Helpers ───────────────────────────────────────────────────────
 async function authHeader(): Promise<Record<string, string>> {
@@ -493,6 +493,34 @@ export async function fetchSuppliers(): Promise<Supplier[]> {
     // fallback
   }
   return MOCK_SUPPLIERS;
+}
+
+export async function createSupplierApi(payload: {
+  supplierName: string;
+  contactEmail?: string;
+  country: string;
+  settlementCurrency: string;
+  bankName: string;
+  accountNumberOrIban: string;
+  swiftBicOrRouting: string;
+  category?: string;
+  preferredRoutingStrategy?: 'LOWEST_COST' | 'FASTEST_DELIVERY' | 'MAX_RELIABILITY';
+}): Promise<Supplier> {
+  const token = await storage.getToken();
+  if (!token) throw new Error('Authentication required to add a commercial supplier.');
+
+  const res = await fetch(`${API_BASE_URL}/suppliers`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const json = await res.json();
+  if (!res.ok) throw new Error(json.message || 'Failed to create commercial supplier.');
+  return json.data;
 }
 
 // ── Analytics ─────────────────────────────────────────────────────

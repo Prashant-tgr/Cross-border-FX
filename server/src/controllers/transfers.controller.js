@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { Transfer } from '../models/Transfer.js';
 import { Supplier } from '../models/Supplier.js';
 import { AppError } from '../middleware/error.js';
@@ -15,6 +16,10 @@ export const executeTransfer = async (req, res, next) => {
       pricingBreakdown,
       deliveryEstimateHours,
     } = req.body;
+
+    if (!supplierId || !mongoose.Types.ObjectId.isValid(supplierId)) {
+      return next(new AppError('Please select a valid commercial supplier before dispatching a transfer.', 400));
+    }
 
     const supplier = await Supplier.findOne({ _id: supplierId, userId: req.user._id });
     if (!supplier) {

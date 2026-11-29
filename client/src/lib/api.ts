@@ -471,6 +471,38 @@ export async function fetchSuppliers(): Promise<Supplier[]> {
   return MOCK_SUPPLIERS;
 }
 
+export async function createSupplierApi(payload: {
+  supplierName: string;
+  contactEmail?: string;
+  country: string;
+  settlementCurrency: string;
+  bankName: string;
+  accountNumberOrIban: string;
+  swiftBicOrRouting: string;
+  category?: string;
+  preferredRoutingStrategy?: 'LOWEST_COST' | 'FASTEST_DELIVERY' | 'MAX_RELIABILITY';
+}): Promise<Supplier> {
+  const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+  if (!token) {
+    throw new Error('Please sign in to add a commercial supplier.');
+  }
+
+  const res = await fetch(`${API_BASE_URL}/suppliers`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const json = await res.json();
+  if (!res.ok) {
+    throw new Error(json.message || 'Failed to create supplier.');
+  }
+  return json.data;
+}
+
 export async function fetchAnalytics(): Promise<AnalyticsSummary> {
   try {
     const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;

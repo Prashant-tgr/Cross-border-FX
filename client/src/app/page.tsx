@@ -37,6 +37,7 @@ import {
   fetchCorridors,
   fetchRoutingQuote,
   fetchSuppliers,
+  createSupplierApi,
   fetchAnalytics,
   loginApi,
   registerApi,
@@ -76,6 +77,7 @@ export default function DashboardPage() {
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
+  const notificationBannerRef = useRef<HTMLDivElement>(null);
   const [authMode, setAuthMode] = useState<
     'login' | 'register' | 'verify-email' | 'forgot-password' | 'reset-password'
   >('login');
@@ -110,6 +112,21 @@ export default function DashboardPage() {
   const [isFetchingQuote, setIsFetchingQuote] = useState(false);
   const [quoteRefreshNotice, setQuoteRefreshNotice] = useState<string | null>(null);
 
+  // Add Supplier Modal States
+  const [isAddSupplierModalOpen, setIsAddSupplierModalOpen] = useState(false);
+  const [newSupplierName, setNewSupplierName] = useState('');
+  const [newSupplierEmail, setNewSupplierEmail] = useState('');
+  const [newSupplierCountry, setNewSupplierCountry] = useState('DE');
+  const [newSupplierCurrency, setNewSupplierCurrency] = useState('EUR');
+  const [newSupplierBankName, setNewSupplierBankName] = useState('');
+  const [newSupplierIban, setNewSupplierIban] = useState('');
+  const [newSupplierSwift, setNewSupplierSwift] = useState('');
+  const [newSupplierCategory, setNewSupplierCategory] = useState('Manufacturing & Hardware');
+  const [newSupplierStrategy, setNewSupplierStrategy] = useState<'LOWEST_COST' | 'FASTEST_DELIVERY' | 'MAX_RELIABILITY'>('LOWEST_COST');
+  const [isCreatingSupplier, setIsCreatingSupplier] = useState(false);
+  const [addSupplierError, setAddSupplierError] = useState<string | null>(null);
+  const [addSupplierSuccess, setAddSupplierSuccess] = useState<string | null>(null);
+
   useEffect(() => {
     if (resendCountdown === 0) return;
 
@@ -131,6 +148,24 @@ export default function DashboardPage() {
   const [newCorridorSource, setNewCorridorSource] = useState('USD');
   const [newCorridorTarget, setNewCorridorTarget] = useState('JPY');
   const [newCorridorMid, setNewCorridorMid] = useState(153.25);
+
+  // Auto-scroll up to notification or warning banners when triggered
+  useEffect(() => {
+    if (executionError || adminNotification || executionSuccess) {
+      const timer = window.setTimeout(() => {
+        if (notificationBannerRef.current) {
+          notificationBannerRef.current.scrollIntoView({
+            behavior: 'smooth',
+            block: 'start',
+          });
+        } else {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      }, 60);
+
+      return () => window.clearTimeout(timer);
+    }
+  }, [executionError, adminNotification, executionSuccess]);
 
   useEffect(() => {
     if (!isProfileMenuOpen) return;
@@ -260,6 +295,64 @@ export default function DashboardPage() {
     setSelectedSupplierId(supplier._id);
     setTargetCurrency(supplier.settlementCurrency);
     setActiveTab('router');
+  };
+
+  const handleCreateSupplier = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUser) {
+      setIsAuthModalOpen(true);
+      setAuthError('Please sign in before adding commercial suppliers.');
+      return;
+    }
+
+    if (!newSupplierName.trim()) {
+      setAddSupplierError('Supplier company name is required.');
+      return;
+    }
+    if (!newSupplierBankName.trim() || !newSupplierIban.trim() || !newSupplierSwift.trim()) {
+      setAddSupplierError('Bank name, account/IBAN, and SWIFT/BIC are required for payment routing.');
+      return;
+    }
+
+    setIsCreatingSupplier(true);
+    setAddSupplierError(null);
+    setAddSupplierSuccess(null);
+
+    try {
+      const created = await createSupplierApi({
+        supplierName: newSupplierName.trim(),
+        contactEmail: newSupplierEmail.trim() || undefined,
+        country: newSupplierCountry.trim().toUpperCase(),
+        settlementCurrency: newSupplierCurrency.trim().toUpperCase(),
+        bankName: newSupplierBankName.trim(),
+        accountNumberOrIban: newSupplierIban.trim(),
+        swiftBicOrRouting: newSupplierSwift.trim(),
+        category: newSupplierCategory.trim() || 'General Commercial',
+        preferredRoutingStrategy: newSupplierStrategy,
+      });
+
+      // Refresh suppliers list
+      const refreshedSuppliers = await fetchSuppliers();
+      setSuppliers(refreshedSuppliers);
+      setSelectedSupplierId(created._id);
+      setTargetCurrency(created.settlementCurrency);
+
+      // Reset form
+      setNewSupplierName('');
+      setNewSupplierEmail('');
+      setNewSupplierBankName('');
+      setNewSupplierIban('');
+      setNewSupplierSwift('');
+      setAddSupplierSuccess(`Supplier "${created.supplierName}" registered successfully!`);
+      setTimeout(() => {
+        setIsAddSupplierModalOpen(false);
+        setAddSupplierSuccess(null);
+      }, 1200);
+    } catch (err: any) {
+      setAddSupplierError(err.message || 'Failed to create commercial supplier.');
+    } finally {
+      setIsCreatingSupplier(false);
+    }
   };
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
@@ -394,8 +487,15 @@ export default function DashboardPage() {
     try {
       const targetSupplier = suppliers.find((s) => s._id === selectedSupplierId) || suppliers[0];
 
+      if (!targetSupplier || !targetSupplier._id || targetSupplier._id === 'sup_1') {
+        setIsExecuting(false);
+        setExecutionError('Please select or add a commercial supplier before dispatching a transfer.');
+        setIsAddSupplierModalOpen(true);
+        return;
+      }
+
       await executeTransferApi({
-        supplierId: targetSupplier?._id || 'sup_1',
+        supplierId: targetSupplier._id,
         invoiceNumber,
         sourceCurrency,
         sourceAmount: amount,
@@ -639,56 +739,59 @@ export default function DashboardPage() {
 
       {/* Main Content Area */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-        {/* Banner Alert for Dispatched Payments */}
-        {executionSuccess && (
-          <div className="p-4 rounded-xl bg-emerald-950/70 border border-emerald-500/40 text-emerald-300 flex items-start gap-3 shadow-lg animate-in fade-in">
-            <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0 mt-0.5" />
-            <div className="flex-1">
-              <p className="font-semibold text-sm">Remittance Successfully Routed & Dispatched</p>
-              <p className="text-xs text-emerald-400/90 mt-1">{executionSuccess}</p>
+        {/* Banner Alert Anchor & Container */}
+        <div ref={notificationBannerRef} className="scroll-mt-24 space-y-4">
+          {/* Banner Alert for Dispatched Payments */}
+          {executionSuccess && (
+            <div className="p-4 rounded-xl bg-emerald-950/80 border border-emerald-500/50 ring-1 ring-emerald-500/30 text-emerald-300 flex items-start gap-3 shadow-xl animate-in fade-in transition duration-200">
+              <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0 mt-0.5" />
+              <div className="flex-1">
+                <p className="font-semibold text-sm">Remittance Successfully Routed & Dispatched</p>
+                <p className="text-xs text-emerald-400/90 mt-1">{executionSuccess}</p>
+              </div>
+              <button
+                onClick={() => setExecutionSuccess(null)}
+                className="text-emerald-400 hover:text-emerald-200 text-xs px-2 py-1 font-medium transition"
+              >
+                Dismiss
+              </button>
             </div>
-            <button
-              onClick={() => setExecutionSuccess(null)}
-              className="text-emerald-400 hover:text-emerald-200 text-xs px-2 py-1"
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
+          )}
 
-        {/* Banner Alert for Admin Notifications */}
-        {adminNotification && (
-          <div className="p-4 rounded-xl bg-purple-950/70 border border-purple-500/40 text-purple-200 flex items-start gap-3 shadow-lg animate-in fade-in">
-            <Info className="h-5 w-5 text-purple-400 shrink-0 mt-0.5" />
-            <div className="flex-1">
-              <p className="font-semibold text-sm">Admin Control Notification</p>
-              <p className="text-xs text-purple-300/90 mt-1">{adminNotification}</p>
+          {/* Banner Alert for Admin Notifications */}
+          {adminNotification && (
+            <div className="p-4 rounded-xl bg-purple-950/80 border border-purple-500/50 ring-1 ring-purple-500/30 text-purple-200 flex items-start gap-3 shadow-xl animate-in fade-in transition duration-200">
+              <Info className="h-5 w-5 text-purple-400 shrink-0 mt-0.5" />
+              <div className="flex-1">
+                <p className="font-semibold text-sm">Admin Control Notification</p>
+                <p className="text-xs text-purple-300/90 mt-1">{adminNotification}</p>
+              </div>
+              <button
+                onClick={() => setAdminNotification(null)}
+                className="text-purple-400 hover:text-purple-200 text-xs px-2 py-1 font-medium transition"
+              >
+                Dismiss
+              </button>
             </div>
-            <button
-              onClick={() => setAdminNotification(null)}
-              className="text-purple-400 hover:text-purple-200 text-xs px-2 py-1"
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
+          )}
 
-        {/* Banner Alert for Execution Errors */}
-        {executionError && (
-          <div className="p-4 rounded-xl bg-rose-950/70 border border-rose-500/40 text-rose-300 flex items-start gap-3 shadow-lg animate-in fade-in">
-            <AlertCircle className="h-5 w-5 text-rose-400 shrink-0 mt-0.5" />
-            <div className="flex-1">
-              <p className="font-semibold text-sm">Transfer Execution Notice</p>
-              <p className="text-xs text-rose-400/90 mt-1">{executionError}</p>
+          {/* Banner Alert for Execution Errors */}
+          {executionError && (
+            <div className="p-4 rounded-xl bg-rose-950/80 border border-rose-500/50 ring-1 ring-rose-500/30 text-rose-300 flex items-start gap-3 shadow-xl animate-in fade-in transition duration-200">
+              <AlertCircle className="h-5 w-5 text-rose-400 shrink-0 mt-0.5" />
+              <div className="flex-1">
+                <p className="font-semibold text-sm">Transfer Execution Notice</p>
+                <p className="text-xs text-rose-400/90 mt-1">{executionError}</p>
+              </div>
+              <button
+                onClick={() => setExecutionError(null)}
+                className="text-rose-400 hover:text-rose-200 text-xs px-2 py-1 font-medium transition"
+              >
+                Dismiss
+              </button>
             </div>
-            <button
-              onClick={() => setExecutionError(null)}
-              className="text-rose-400 hover:text-rose-200 text-xs px-2 py-1"
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
+          )}
+        </div>
 
         {/* TAB 1: DYNAMIC REMITTANCE ROUTER */}
         {activeTab === 'router' && (
@@ -706,24 +809,61 @@ export default function DashboardPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                    Target Commercial Supplier
-                  </label>
-                  <select
-                    value={selectedSupplierId}
-                    onChange={(e) => {
-                      setSelectedSupplierId(e.target.value);
-                      const s = suppliers.find((sup) => sup._id === e.target.value);
-                      if (s) setTargetCurrency(s.settlementCurrency);
-                    }}
-                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  >
-                    {suppliers.map((s) => (
-                      <option key={s._id} value={s._id}>
-                        {s.supplierName} ({s.country} • {s.settlementCurrency})
-                      </option>
-                    ))}
-                  </select>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-medium text-slate-300">
+                      Target Commercial Supplier
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!currentUser) {
+                          setIsAuthModalOpen(true);
+                          setAuthError('Please sign in before adding commercial suppliers.');
+                        } else {
+                          setIsAddSupplierModalOpen(true);
+                        }
+                      }}
+                      className="text-[11px] text-emerald-400 hover:text-emerald-300 font-medium flex items-center gap-1 transition"
+                    >
+                      <PlusCircle className="h-3 w-3" />
+                      + Add Supplier
+                    </button>
+                  </div>
+                  {suppliers.length > 0 ? (
+                    <select
+                      value={selectedSupplierId}
+                      onChange={(e) => {
+                        setSelectedSupplierId(e.target.value);
+                        const s = suppliers.find((sup) => sup._id === e.target.value);
+                        if (s) setTargetCurrency(s.settlementCurrency);
+                      }}
+                      className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    >
+                      {suppliers.map((s) => (
+                        <option key={s._id} value={s._id}>
+                          {s.supplierName} ({s.country} • {s.settlementCurrency})
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <div className="bg-slate-800/80 border border-amber-500/30 rounded-xl p-3 flex items-center justify-between">
+                      <span className="text-xs text-amber-300/90">No commercial suppliers registered yet.</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!currentUser) {
+                            setIsAuthModalOpen(true);
+                            setAuthError('Please sign in before adding commercial suppliers.');
+                          } else {
+                            setIsAddSupplierModalOpen(true);
+                          }
+                        }}
+                        className="px-2.5 py-1 text-xs rounded-lg bg-emerald-500 text-slate-950 font-semibold hover:bg-emerald-400 transition"
+                      >
+                        + Add First Supplier
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
@@ -1091,13 +1231,28 @@ export default function DashboardPage() {
         {/* TAB 3: COMMERCIAL SUPPLIERS */}
         {activeTab === 'suppliers' && (
           <div className="space-y-6">
-            <div className="flex justify-between items-center">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div>
                 <h2 className="text-base font-semibold text-white">Commercial Suppliers & Beneficiaries</h2>
                 <p className="text-xs text-slate-400">
                   International supplier directory with local rails, IBAN/SWIFT routing, and disbursement tracking
                 </p>
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!currentUser) {
+                    setIsAuthModalOpen(true);
+                    setAuthError('Please sign in before adding commercial suppliers.');
+                  } else {
+                    setIsAddSupplierModalOpen(true);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-slate-950 font-semibold text-xs shadow-sm transition self-start sm:self-auto"
+              >
+                <PlusCircle className="h-4 w-4" />
+                Add Commercial Supplier
+              </button>
             </div>
 
             <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
@@ -1114,37 +1269,63 @@ export default function DashboardPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800">
-                    {suppliers.map((s) => (
-                      <tr key={s._id} className="hover:bg-slate-800/40 transition">
-                        <td className="px-6 py-4">
-                          <p className="font-semibold text-white text-sm">{s.supplierName}</p>
-                          <p className="text-[11px] text-slate-400">{s.contactEmail}</p>
-                        </td>
-                        <td className="px-6 py-4">
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-800 border border-slate-700 font-medium text-slate-200">
-                            {s.country} • {s.settlementCurrency}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4">
-                          <p className="font-medium text-slate-200">{s.bankName}</p>
-                          <p className="text-[11px] font-mono text-slate-400">{s.accountNumberOrIban}</p>
-                        </td>
-                        <td className="px-6 py-4 text-slate-300">{s.category}</td>
-                        <td className="px-6 py-4">
-                          <span className="text-[11px] px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-medium">
-                            {s.preferredRoutingStrategy.replace('_', ' ')}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 text-right">
+                    {suppliers.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="px-6 py-12 text-center">
+                          <Building2 className="h-10 w-10 text-slate-600 mx-auto mb-3" />
+                          <p className="text-slate-300 font-medium text-sm">No Commercial Suppliers Added Yet</p>
+                          <p className="text-slate-500 text-xs mt-1 max-w-sm mx-auto">
+                            Onboard custom vendors or suppliers to execute multi-rail payments, compute real FX spreads, and settle invoices.
+                          </p>
                           <button
-                            onClick={() => handleSelectSupplierForPayment(s)}
-                            className="px-3 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 font-medium transition"
+                            type="button"
+                            onClick={() => {
+                              if (!currentUser) {
+                                setIsAuthModalOpen(true);
+                                setAuthError('Please sign in before adding commercial suppliers.');
+                              } else {
+                                setIsAddSupplierModalOpen(true);
+                              }
+                            }}
+                            className="mt-4 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold transition"
                           >
-                            Route Payment
+                            + Add Commercial Supplier
                           </button>
                         </td>
                       </tr>
-                    ))}
+                    ) : (
+                      suppliers.map((s) => (
+                        <tr key={s._id} className="hover:bg-slate-800/40 transition">
+                          <td className="px-6 py-4">
+                            <p className="font-semibold text-white text-sm">{s.supplierName}</p>
+                            <p className="text-[11px] text-slate-400">{s.contactEmail}</p>
+                          </td>
+                          <td className="px-6 py-4">
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-800 border border-slate-700 font-medium text-slate-200">
+                              {s.country} • {s.settlementCurrency}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4">
+                            <p className="font-medium text-slate-200">{s.bankName}</p>
+                            <p className="text-[11px] font-mono text-slate-400">{s.accountNumberOrIban}</p>
+                          </td>
+                          <td className="px-6 py-4 text-slate-300">{s.category}</td>
+                          <td className="px-6 py-4">
+                            <span className="text-[11px] px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-medium">
+                              {s.preferredRoutingStrategy.replace('_', ' ')}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 text-right">
+                            <button
+                              onClick={() => handleSelectSupplierForPayment(s)}
+                              className="px-3 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 font-medium transition"
+                            >
+                              Route Payment
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -1864,6 +2045,214 @@ export default function DashboardPage() {
                     : authMode === 'register'
                       ? 'Already registered? Sign in'
                       : 'Back to sign in'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Add Commercial Supplier Modal */}
+      {isAddSupplierModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200 overflow-y-auto">
+          <div className="bg-slate-900 border border-slate-700 rounded-3xl max-w-xl w-full p-6 sm:p-8 shadow-2xl relative my-8">
+            <button
+              onClick={() => {
+                setIsAddSupplierModalOpen(false);
+                setAddSupplierError(null);
+                setAddSupplierSuccess(null);
+              }}
+              className="absolute top-5 right-5 text-slate-400 hover:text-white transition"
+              aria-label="Close add supplier modal"
+            >
+              <X className="h-5 w-5" />
+            </button>
+
+            <div className="flex items-center space-x-3 mb-6">
+              <div className="h-10 w-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
+                <Building2 className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-lg font-bold text-white">Add Commercial Supplier</h3>
+                <p className="text-xs text-slate-400">
+                  Register a global vendor with IBAN/SWIFT settlement rails for multi-rail remittance
+                </p>
+              </div>
+            </div>
+
+            {addSupplierError && (
+              <div className="mb-5 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{addSupplierError}</span>
+              </div>
+            )}
+
+            {addSupplierSuccess && (
+              <div className="mb-5 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2">
+                <Check className="h-4 w-4 shrink-0" />
+                <span>{addSupplierSuccess}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleCreateSupplier} className="space-y-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block font-medium text-slate-300 mb-1">Supplier Company Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={newSupplierName}
+                    onChange={(e) => setNewSupplierName(e.target.value)}
+                    placeholder="e.g. Bosch Precision Parts GmbH"
+                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-300 mb-1">Contact Email</label>
+                  <input
+                    type="email"
+                    value={newSupplierEmail}
+                    onChange={(e) => setNewSupplierEmail(e.target.value)}
+                    placeholder="accounts@supplier.com"
+                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block font-medium text-slate-300 mb-1">Country *</label>
+                  <select
+                    value={newSupplierCountry}
+                    onChange={(e) => setNewSupplierCountry(e.target.value)}
+                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  >
+                    <option value="DE">Germany (DE)</option>
+                    <option value="GB">United Kingdom (GB)</option>
+                    <option value="IN">India (IN)</option>
+                    <option value="JP">Japan (JP)</option>
+                    <option value="US">United States (US)</option>
+                    <option value="SG">Singapore (SG)</option>
+                    <option value="AU">Australia (AU)</option>
+                    <option value="CA">Canada (CA)</option>
+                    <option value="FR">France (FR)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-300 mb-1">Settlement Currency *</label>
+                  <select
+                    value={newSupplierCurrency}
+                    onChange={(e) => setNewSupplierCurrency(e.target.value)}
+                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  >
+                    <option value="EUR">EUR - Euro</option>
+                    <option value="USD">USD - US Dollar</option>
+                    <option value="GBP">GBP - British Pound</option>
+                    <option value="INR">INR - Indian Rupee</option>
+                    <option value="JPY">JPY - Japanese Yen</option>
+                    <option value="SGD">SGD - Singapore Dollar</option>
+                    <option value="AUD">AUD - Australian Dollar</option>
+                    <option value="CAD">CAD - Canadian Dollar</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-300 mb-1">Business Category</label>
+                  <select
+                    value={newSupplierCategory}
+                    onChange={(e) => setNewSupplierCategory(e.target.value)}
+                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  >
+                    <option value="Manufacturing & Hardware">Manufacturing & Hardware</option>
+                    <option value="Cloud & SaaS Infrastructure">Cloud & SaaS Infrastructure</option>
+                    <option value="Logistics & Freight">Logistics & Freight</option>
+                    <option value="IT Services & Consulting">IT Services & Consulting</option>
+                    <option value="Raw Materials & Commodity">Raw Materials & Commodity</option>
+                    <option value="General Commercial">General Commercial</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="border-t border-slate-800 pt-3">
+                <p className="text-[11px] font-semibold uppercase text-slate-400 mb-3 tracking-wider">
+                  Banking & Clearing Rails
+                </p>
+                <div className="space-y-3">
+                  <div>
+                    <label className="block font-medium text-slate-300 mb-1">Beneficiary Bank Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={newSupplierBankName}
+                      onChange={(e) => setNewSupplierBankName(e.target.value)}
+                      placeholder="e.g. Deutsche Bank AG, London Branch"
+                      className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block font-medium text-slate-300 mb-1">IBAN / Account Number *</label>
+                      <input
+                        type="text"
+                        required
+                        value={newSupplierIban}
+                        onChange={(e) => setNewSupplierIban(e.target.value)}
+                        placeholder="e.g. DE89 3704 0044 0532 0130 00"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 font-mono text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-medium text-slate-300 mb-1">SWIFT BIC / Routing Code *</label>
+                      <input
+                        type="text"
+                        required
+                        value={newSupplierSwift}
+                        onChange={(e) => setNewSupplierSwift(e.target.value)}
+                        placeholder="e.g. DEUTDEDDXXX"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 font-mono text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-medium text-slate-300 mb-1">Preferred Routing Strategy</label>
+                <select
+                  value={newSupplierStrategy}
+                  onChange={(e) => setNewSupplierStrategy(e.target.value as any)}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                >
+                  <option value="LOWEST_COST">Lowest Cost (Aggressive Spread Optimization)</option>
+                  <option value="FASTEST_DELIVERY">Fastest Delivery (Real-time Instant Clearing)</option>
+                  <option value="MAX_RELIABILITY">Maximum Reliability (Tier-1 Bank & Low Reject Rate)</option>
+                </select>
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setIsAddSupplierModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-700 text-slate-300 hover:bg-slate-800 transition font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isCreatingSupplier}
+                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 font-semibold text-slate-950 transition shadow-lg shadow-emerald-500/20 disabled:opacity-50 flex items-center gap-1.5"
+                >
+                  {isCreatingSupplier ? (
+                    <>
+                      <RefreshCw className="h-4 w-4 animate-spin" />
+                      Registering...
+                    </>
+                  ) : (
+                    <>
+                      <Check className="h-4 w-4" />
+                      Save & Select Supplier
+                    </>
+                  )}
                 </button>
               </div>
             </form>
