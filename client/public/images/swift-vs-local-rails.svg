@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 380" width="920" height="380" role="img" aria-labelledby="rails-title rails-desc">
+  <title id="rails-title">SWIFT Correspondent Banking vs Local Clearing and Fintech Rails</title>
+  <desc id="rails-desc">Visual comparison of correspondent SWIFT bank hops and intermediary lifting fees versus direct local domestic clearing and fintech partner settlement rails.</desc>
+  <rect width="920" height="380" rx="18" fill="#0f172a" stroke="#1e293b" stroke-width="2" />
+
+  <!-- Top Row: SWIFT Path -->
+  <text x="40" y="54" fill="#fb7185" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700" letter-spacing="0.06em">LEGACY PATH • TRADITIONAL SWIFT CORRESPONDENT WIRE</text>
+
+  <rect x="40" y="74" width="160" height="72" rx="10" fill="#111827" stroke="#334155" />
+  <text x="58" y="104" fill="#f8fafc" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="600">Sending Company</text>
+  <text x="58" y="124" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">Originating Bank</text>
+
+  <line x1="200" y1="110" x2="255" y2="110" stroke="#fb7185" stroke-width="2" />
+  <rect x="260" y="74" width="180" height="72" rx="10" fill="#1f1219" stroke="#9f1239" />
+  <text x="278" y="104" fill="#fda4af" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="600">Correspondent Bank 1</text>
+  <text x="278" y="124" fill="#fb7185" font-family="ui-monospace, monospace" font-size="11">Spread + Wire Fee</text>
+
+  <line x1="440" y1="110" x2="495" y2="110" stroke="#fb7185" stroke-width="2" />
+  <rect x="500" y="74" width="180" height="72" rx="10" fill="#1f1219" stroke="#9f1239" />
+  <text x="518" y="104" fill="#fda4af" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="600">Intermediary Bank</text>
+  <text x="518" y="124" fill="#fb7185" font-family="ui-monospace, monospace" font-size="11">Lift Fee + T+2 Delay</text>
+
+  <line x1="680" y1="110" x2="730" y2="110" stroke="#fb7185" stroke-width="2" />
+  <rect x="735" y="74" width="145" height="72" rx="10" fill="#111827" stroke="#334155" />
+  <text x="753" y="104" fill="#f8fafc" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="600">Supplier Bank</text>
+  <text x="753" y="124" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">Short-Paid Risk</text>
+
+  <!-- Divider -->
+  <line x1="40" y1="190" x2="880" y2="190" stroke="#1e293b" stroke-width="1.5" />
+
+  <!-- Bottom Row: Optimized Path -->
+  <text x="40" y="232" fill="#34d399" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700" letter-spacing="0.06em">ROUTED PATH • LOCAL CLEARING &amp; FINTECH RAILS</text>
+
+  <rect x="40" y="254" width="190" height="76" rx="10" fill="#111827" stroke="#334155" />
+  <text x="58" y="286" fill="#f8fafc" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="600">Sending Treasury</text>
+  <text x="58" y="308" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">Quote Locked (120s)</text>
+
+  <line x1="230" y1="292" x2="320" y2="292" stroke="#10b981" stroke-width="2.5" />
+  <rect x="325" y="254" width="260" height="76" rx="10" fill="#052e2b" stroke="#10b981" />
+  <text x="345" y="286" fill="#6ee7b7" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="600">Direct Rail / Fintech Settlement</text>
+  <text x="345" y="308" fill="#a7f3d0" font-family="ui-monospace, monospace" font-size="11">SEPA Instant • NEFT • Pix • API</text>
+
+  <line x1="585" y1="292" x2="675" y2="292" stroke="#10b981" stroke-width="2.5" />
+  <rect x="680" y="254" width="200" height="76" rx="10" fill="#111827" stroke="#0891b2" />
+  <text x="700" y="286" fill="#f8fafc" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="600">Supplier Receives Exact</text>
+  <text x="700" y="308" fill="#67e8f9" font-family="ui-monospace, monospace" font-size="11">Audited Cost &amp; Spread</text>
+</svg>

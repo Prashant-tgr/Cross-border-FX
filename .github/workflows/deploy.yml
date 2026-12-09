@@ -46,7 +46,6 @@ jobs:
       - name: Build and push backend image
         env:
           ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
-          
         run: |
           docker build \
             -t $ECR_REGISTRY/$ECR_API_REPOSITORY:$IMAGE_TAG \
@@ -57,11 +56,12 @@ jobs:
       - name: Build and push frontend image
         env:
           ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
-          
           NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
+          NEXT_PUBLIC_SITE_URL: https://www.crossboundary.online
         run: |
           docker build \
             --build-arg NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
+            --build-arg NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL \
             -t $ECR_REGISTRY/$ECR_CLIENT_REPOSITORY:$IMAGE_TAG \
             ./client
 
