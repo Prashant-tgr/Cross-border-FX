@@ -64,6 +64,7 @@ import {
   AdminOverview,
   AdminUser,
 } from '@/types/fx';
+import { trackGA4Event, trackGA4EventOnce } from '@/lib/analytics';
 
 const RESEND_CODE_COOLDOWN_SECONDS = 60;
 
@@ -96,6 +97,8 @@ export default function DashboardPage() {
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [resendCountdown, setResendCountdown] = useState(0);
   const [isResendingCode, setIsResendingCode] = useState(false);
+  const authSubmitInFlightRef = useRef(false);
+  const signUpTrackedRef = useRef(false);
 
   // Router Form States
   const [sourceCurrency, setSourceCurrency] = useState('USD');
@@ -358,6 +361,9 @@ export default function DashboardPage() {
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (authSubmitInFlightRef.current) return;
+
+    authSubmitInFlightRef.current = true;
     setAuthLoading(true);
     setAuthError(null);
     setAuthNotice(null);
@@ -414,6 +420,10 @@ export default function DashboardPage() {
           password: authPassword,
           companyName: authCompanyName,
         });
+        if (!signUpTrackedRef.current) {
+          signUpTrackedRef.current = true;
+          trackGA4EventOnce('sign_up', 'ga4_sign_up_session');
+        }
         setAuthMode('verify-email');
         setEmailVerificationOtp('');
         setResendCountdown(RESEND_CODE_COOLDOWN_SECONDS);
@@ -421,6 +431,10 @@ export default function DashboardPage() {
         return;
       } else {
         throw new Error('Unsupported authentication mode.');
+      }
+
+      if (authMode === 'login') {
+        trackGA4Event('login');
       }
 
       setCurrentUser(res.user);
@@ -436,6 +450,7 @@ export default function DashboardPage() {
     } catch (err: any) {
       setAuthError(err.message || 'Authentication failed');
     } finally {
+      authSubmitInFlightRef.current = false;
       setAuthLoading(false);
     }
   };

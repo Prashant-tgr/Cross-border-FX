@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { CheckCircle2, Copy, Check } from 'lucide-react';
+import { trackGA4EventOnce } from '@/lib/analytics';
 
 export function ContactForm() {
   const [name, setName] = useState('');
@@ -12,6 +13,13 @@ export function ContactForm() {
   const [message, setMessage] = useState('');
   const [submittedSummary, setSubmittedSummary] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const formStartedRef = useRef(false);
+
+  const handleFormStart = () => {
+    if (formStartedRef.current) return;
+    formStartedRef.current = true;
+    trackGA4EventOnce('form_start', 'ga4_contact_form_start_session');
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -39,7 +47,10 @@ export function ContactForm() {
   };
 
   return (
-    <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6 sm:p-8">
+    <div
+      className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6 sm:p-8"
+      onFocusCapture={handleFormStart}
+    >
       <h2 className="text-lg font-semibold text-white mb-1">Prepare a Business or Technical Inquiry</h2>
       <p className="text-xs sm:text-sm text-slate-400 mb-6">
         Complete the fields below to format a structured treasury or integration brief.
