@@ -40,7 +40,7 @@ export function SiteFooter() {
                 </Link>
               </li>
               <li>
-                <Link href="/app" className="hover:text-emerald-400 transition">
+                <Link href="/app" prefetch={false} className="hover:text-emerald-400 transition">
                   Treasury Workspace (/app)
                 </Link>
               </li>
@@ -87,9 +87,9 @@ export function SiteFooter() {
                 </Link>
               </li>
               <li>
-                <Link href="/sitemap.xml" className="hover:text-emerald-400 transition">
+                <a href="/sitemap.xml" className="hover:text-emerald-400 transition">
                   XML Sitemap
-                </Link>
+                </a>
               </li>
             </ul>
           </div>

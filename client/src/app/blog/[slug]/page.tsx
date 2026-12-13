@@ -147,6 +147,7 @@ export default async function BlogArticlePage({ params }: BlogArticleProps) {
           </div>
           <Link
             href="/app"
+            prefetch={false}
             className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-slate-950 hover:bg-emerald-400 transition shrink-0"
           >
             Open Workspace

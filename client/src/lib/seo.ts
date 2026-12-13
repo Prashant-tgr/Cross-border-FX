@@ -73,6 +73,14 @@ export function buildMetadata({
       siteName: SITE_NAME,
       type,
       locale: 'en_US',
+      images: [
+        {
+          url: absoluteUrl('/opengraph-image'),
+          width: 1200,
+          height: 630,
+          alt: 'Cross-Border FX Spread & Remittance Router — B2B Multi-Rail Treasury Software',
+        },
+      ],
       ...(type === 'article' && publishedTime ? { publishedTime } : {}),
       ...(type === 'article' && modifiedTime ? { modifiedTime } : {}),
       ...(type === 'article' && authors ? { authors } : {}),
@@ -81,6 +89,14 @@ export function buildMetadata({
       card: 'summary_large_image',
       title,
       description,
+      images: [
+        {
+          url: absoluteUrl('/opengraph-image'),
+          width: 1200,
+          height: 630,
+          alt: 'Cross-Border FX Spread & Remittance Router — B2B Multi-Rail Treasury Software',
+        },
+      ],
     },
   };
 }

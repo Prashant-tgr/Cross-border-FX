@@ -41,6 +41,7 @@ export default function NotFound() {
             </Link>
             <Link
               href="/app"
+              prefetch={false}
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-800 px-5 py-2.5 text-sm font-medium text-slate-200 hover:bg-slate-700 transition"
             >
               <Compass className="h-4 w-4 text-cyan-400" aria-hidden="true" />

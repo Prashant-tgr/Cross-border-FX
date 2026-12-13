@@ -40,6 +40,7 @@ export function MobileMenu({ links }: { links: NavLinkItem[] }) {
             <div className="pt-3 mt-2 border-t border-slate-800">
               <Link
                 href="/app"
+                prefetch={false}
                 onClick={() => setOpen(false)}
                 className="flex items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-emerald-400 transition"
               >

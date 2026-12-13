@@ -46,6 +46,7 @@ export function SiteHeader() {
         <div className="flex items-center gap-2 shrink-0">
           <Link
             href="/app"
+            prefetch={false}
             className="hidden sm:inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-2 text-xs lg:text-sm font-semibold text-slate-950 hover:bg-emerald-400 transition whitespace-nowrap"
           >
             Launch App

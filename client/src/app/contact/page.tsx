@@ -81,6 +81,7 @@ export default function ContactPage() {
               </p>
               <Link
                 href="/app"
+                prefetch={false}
                 className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2 text-xs sm:text-sm font-semibold text-slate-950 hover:bg-emerald-400 transition"
               >
                 Open Routing Workspace

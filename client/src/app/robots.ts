@@ -1,7 +1,9 @@
 import type { MetadataRoute } from 'next';
 import { SITE_URL } from '@/lib/seo';
 
-const PRIVATE_PATHS = ['/app', '/app/', '/api/'];
+// Allow crawlers to fetch /app so they can observe its noindex meta tag and X-Robots-Tag header.
+// Disallow API routes only; /app remains excluded from sitemap.xml.
+const PRIVATE_PATHS = ['/api/'];
 
 export default function robots(): MetadataRoute.Robots {
   // Distinguish AI search visibility from model training crawlers.

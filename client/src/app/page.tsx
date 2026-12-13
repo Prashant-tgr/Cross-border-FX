@@ -80,6 +80,7 @@ export default function HomePage() {
                 <div className="flex flex-col sm:flex-row gap-3 pt-2">
                   <Link
                     href="/app"
+                    prefetch={false}
                     className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-6 py-3 text-sm font-semibold text-slate-950 hover:bg-emerald-400 transition"
                   >
                     Open Routing Workspace
@@ -427,6 +428,7 @@ export default function HomePage() {
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
               <Link
                 href="/app"
+                prefetch={false}
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-6 py-3 text-sm font-semibold text-slate-950 hover:bg-emerald-400 transition"
               >
                 Open Routing Workspace
