@@ -9,9 +9,9 @@ import { JsonLd } from '@/components/JsonLd';
 import { buildMetadata, breadcrumbSchema } from '@/lib/seo';
 
 export const metadata: Metadata = buildMetadata({
-  title: 'About | Cross-Border FX Spread & Remittance Router Architecture',
+  title: 'About Our FX Routing & Analysis Platform',
   description:
-    'Learn about Cross-Border FX Spread & Remittance Router, its full-stack treasury routing architecture, engineering stack, and clear boundaries between software modeling and external bank execution.',
+    'Learn about Cross-Border FX, B2B FX spread analysis and routing software built for businesses, finance teams, and treasury professionals.',
   path: '/about',
   keywords: [
     'Cross-Border FX Spread & Remittance Router',

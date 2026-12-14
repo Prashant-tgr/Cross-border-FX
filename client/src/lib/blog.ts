@@ -8,6 +8,7 @@ export interface BlogSection {
 
 export interface BlogPost {
   slug: string;
+  seoTitle: string;
   title: string;
   description: string;
   category: 'Payment Rails' | 'FX Economics' | 'Treasury Operations' | 'Architecture';
@@ -24,9 +25,10 @@ export interface BlogPost {
 export const BLOG_POSTS: BlogPost[] = [
   {
     slug: 'swift-vs-local-payment-rails-b2b-guide',
+    seoTitle: 'SWIFT vs. Local Payment Rails for B2B',
     title: 'SWIFT vs. Local Payment Rails: How B2B Treasury Teams Compare Speed and Total Cost',
     description:
-      'An objective technical comparison between traditional SWIFT correspondent banking and local clearing rails (SEPA Instant, Faster Payments, NEFT/IMPS, Pix) for international B2B supplier invoices.',
+      'Compare SWIFT correspondent banking and local clearing rails for B2B payments, evaluating FX spreads, wire fees, and settlement speed.',
     category: 'Payment Rails',
     publishedAt: '2026-11-18T09:00:00.000Z',
     updatedAt: '2026-12-08T09:00:00.000Z',
@@ -88,9 +90,10 @@ export const BLOG_POSTS: BlogPost[] = [
   },
   {
     slug: 'understanding-fx-spreads-and-basis-points',
+    seoTitle: 'FX Spreads, Basis Points & Wire Markups',
     title: 'What Is an FX Spread? Understanding Basis Points, Mid-Market Rates, and Wire Markups',
     description:
-      'Learn how FX spreads are measured in basis points (bps), how banks embed conversion margins above mid-market rates, and how finance teams audit total effective payment costs.',
+      'Understand FX spreads in basis points, interbank mid-market benchmarks, and how finance teams audit cross-border payment costs accurately.',
     category: 'FX Economics',
     publishedAt: '2026-11-24T09:00:00.000Z',
     updatedAt: '2026-12-08T09:00:00.000Z',
@@ -152,9 +155,10 @@ export const BLOG_POSTS: BlogPost[] = [
   },
   {
     slug: 'how-dynamic-fx-routing-works-for-supplier-payments',
+    seoTitle: 'Dynamic FX Routing for Supplier Payments',
     title: 'How Dynamic FX Routing Optimizes Recurring International Supplier Payments',
     description:
-      'A practical breakdown of dynamic FX routing algorithms—Lowest Cost, Fastest Delivery, Max Reliability, and Balanced—for finance and procurement teams.',
+      'Learn how dynamic FX routing compares payment rails by cost, speed, and reliability for recurring international supplier payments.',
     category: 'Treasury Operations',
     publishedAt: '2026-12-01T09:00:00.000Z',
     updatedAt: '2026-12-08T09:00:00.000Z',
@@ -205,9 +209,10 @@ export const BLOG_POSTS: BlogPost[] = [
   },
   {
     slug: 'building-a-transparent-cross-border-treasury-workflow',
+    seoTitle: 'Auditing Cross-Border FX Payment Costs',
     title: 'How Finance Teams Audit Cross-Border Payment Costs Across Multiple Corridors',
     description:
-      'Step-by-step framework for structuring supplier onboarding, invoice-level routing decisions, and benchmark cost auditing in B2B treasury operations.',
+      'Framework for standardizing supplier banking profiles and auditing cross-border FX spreads across recurring international business payments.',
     category: 'Architecture',
     publishedAt: '2026-12-05T09:00:00.000Z',
     updatedAt: '2026-12-08T09:00:00.000Z',

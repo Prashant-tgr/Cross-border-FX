@@ -24,16 +24,16 @@ import {
 } from '@/lib/seo';
 
 export const metadata: Metadata = buildMetadata({
-  title: 'Features | Multi-Rail FX Spread & Remittance Routing Capabilities',
+  title: 'FX Optimization & Spread Comparison',
   description:
-    'Explore Cross-Border FX Spread & Remittance Router features: dynamic 4-strategy routing engine, basis-point spread matrix, 120-second quote locks, supplier IBAN/SWIFT directory, transfer audit ledger, and role-based admin controls.',
+    'Compare FX optimization tools in Cross-Border FX: foreign exchange optimization, FX spread comparison, 120-second quote locks, and supplier profiles.',
   path: '/features',
   keywords: [
+    'FX optimization',
+    'foreign exchange optimization',
+    'FX spread comparison',
     'FX routing software features',
-    'FX spread monitoring',
     'treasury management software',
-    'international supplier payments',
-    'currency conversion optimization',
   ],
 });
 
@@ -59,11 +59,13 @@ export default function FeaturesPage() {
           <div className="max-w-3xl space-y-4">
             <p className="text-xs font-semibold uppercase tracking-wider text-emerald-400">Platform Capabilities</p>
             <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-white">
-              Multi-Rail FX Routing &amp; Spread Auditing Features
+              FX Optimization &amp; Multi-Rail FX Spread Comparison Features
             </h1>
             <p className="text-base leading-relaxed text-slate-300">
-              Every module inside Cross-Border FX is designed to make foreign exchange markups, wire fees, and
-              settlement timelines explicit before a treasury team authorizes an international supplier payment.
+              Cross-Border FX is B2B cross-border payment and FX spread analysis software built for businesses, finance
+              teams, and treasury professionals. Its modules streamline foreign exchange optimization and FX spread
+              comparison so fee drag and delivery trade-offs are clear before authorizing payments through external
+              banking partners.
             </p>
           </div>
         </div>
@@ -71,7 +73,7 @@ export default function FeaturesPage() {
         {/* Core Modules */}
         <section aria-labelledby="modules-heading" className="space-y-8">
           <h2 id="modules-heading" className="text-2xl font-bold text-white">
-            Five Integrated Modules in the Treasury Workspace
+            Five Integrated Modules for Foreign Exchange Optimization &amp; Route Analysis
           </h2>
 
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">

@@ -10,9 +10,9 @@ import { ContactForm } from '@/components/ContactForm';
 import { buildMetadata, breadcrumbSchema, SITE_URL, API_URL } from '@/lib/seo';
 
 export const metadata: Metadata = buildMetadata({
-  title: 'Contact | Business, Treasury & API Integration Inquiries',
+  title: 'Contact & Treasury API Inquiries',
   description:
-    'Contact Cross-Border FX Spread & Remittance Router regarding B2B treasury workflows, multi-rail payout API integrations, and enterprise workspace onboarding.',
+    'Contact Cross-Border FX regarding B2B treasury workspace access, FX spread comparison workflows, and external bank or payout API integrations.',
   path: '/contact',
   keywords: [
     'cross-border payment software contact',

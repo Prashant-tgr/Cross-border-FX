@@ -10,9 +10,9 @@ import { buildMetadata, breadcrumbSchema } from '@/lib/seo';
 import { BLOG_POSTS } from '@/lib/blog';
 
 export const metadata: Metadata = buildMetadata({
-  title: 'Blog & Guides | B2B Cross-Border FX & Payment Routing Insights',
+  title: 'Cross-Border FX & Treasury Guides',
   description:
-    'Educational articles for corporate treasury teams, importers, and finance leaders on SWIFT vs. local payment rails, FX spreads, basis points, and international supplier remittance.',
+    'Educational guides from Cross-Border FX on B2B payments, FX optimization, SWIFT vs. local payment rails, and international supplier remittance.',
   path: '/blog',
   keywords: [
     'cross-border payment blog',

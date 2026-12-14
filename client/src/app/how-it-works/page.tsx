@@ -10,16 +10,16 @@ import { JsonLd } from '@/components/JsonLd';
 import { buildMetadata, breadcrumbSchema } from '@/lib/seo';
 
 export const metadata: Metadata = buildMetadata({
-  title: 'How It Works | Dynamic FX Routing & Cost Calculation Process',
+  title: 'How Cross-Border Payment Routing Works',
   description:
-    'Step-by-step explanation of how Cross-Border FX Spread & Remittance Router monitors FX spreads, evaluates SWIFT vs. local clearing and fintech rails, locks 120-second quotes, and audits payment costs.',
+    'See how cross-border payment routing works in Cross-Border FX: evaluate spreads, rank multi-rail payment routing policies, and audit costs.',
   path: '/how-it-works',
   keywords: [
-    'how dynamic FX routing works',
     'cross-border payment routing',
+    'international payment routing',
+    'multi-rail payment routing',
+    'how dynamic FX routing works',
     'FX spread calculation',
-    'currency conversion optimization',
-    'SWIFT vs local payment rails',
   ],
 });
 
@@ -73,11 +73,13 @@ export default function HowItWorksPage() {
           <div className="max-w-3xl space-y-4">
             <p className="text-xs font-semibold uppercase tracking-wider text-emerald-400">Process &amp; Methodology</p>
             <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-white">
-              How Dynamic FX Routing &amp; Spread Evaluation Works
+              How Cross-Border &amp; Multi-Rail Payment Routing Works
             </h1>
             <p className="text-base leading-relaxed text-slate-300">
-              Dynamic FX routing replaces single-bank guesswork with a deterministic five-step evaluation pipeline that
-              quantifies both explicit wire fees and hidden basis-point currency spreads.
+              Cross-Border FX is B2B cross-border payment and FX spread analysis software that helps businesses, finance
+              teams, and treasury professionals replace single-bank guesswork with structured international payment
+              routing and multi-rail payment routing analysis—while leaving regulated bank transfers to connected payout
+              providers.
             </p>
           </div>
         </div>
@@ -105,7 +107,7 @@ export default function HowItWorksPage() {
         {/* 5-Step Workflow */}
         <section aria-labelledby="steps-heading" className="space-y-8">
           <h2 id="steps-heading" className="text-2xl font-bold text-white">
-            Step-by-Step Remittance Routing Workflow
+            Step-by-Step International Payment Routing &amp; Evaluation Workflow
           </h2>
 
           <ol className="space-y-4">

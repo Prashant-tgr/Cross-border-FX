@@ -9,16 +9,16 @@ import { JsonLd } from '@/components/JsonLd';
 import { buildMetadata, breadcrumbSchema } from '@/lib/seo';
 
 export const metadata: Metadata = buildMetadata({
-  title: 'Solutions | Treasury, Import/Export & International Supplier Payments',
+  title: 'International Supplier Payment Solutions',
   description:
-    'Discover how corporate treasury teams, import/export businesses, and finance operations managers use Cross-Border FX Spread & Remittance Router to audit FX spreads and optimize recurring supplier payments.',
+    'Built for international supplier payments, business remittance, and international remittance planning across finance and corporate treasury teams.',
   path: '/solutions',
   keywords: [
-    'treasury management software',
     'international supplier payments',
+    'business remittance',
+    'international remittance',
+    'treasury management software',
     'B2B international payments',
-    'importer FX payments',
-    'international business remittance',
   ],
 });
 
@@ -86,11 +86,12 @@ export default function SolutionsPage() {
           <div className="max-w-3xl space-y-4">
             <p className="text-xs font-semibold uppercase tracking-wider text-emerald-400">B2B Use Cases</p>
             <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-white">
-              Solutions for B2B International Payments &amp; Treasury Operations
+              Solutions for International Supplier Payments &amp; Business Remittance
             </h1>
             <p className="text-base leading-relaxed text-slate-300">
-              Built for organizations that settle cross-border commercial invoices and require clear pre-trade FX spread
-              comparison, structured supplier records, and transparent cost auditing.
+              Cross-Border FX is B2B FX spread analysis and payment routing software designed for businesses, finance
+              teams, and treasury professionals managing international remittance workflows. Evaluate FX spreads across
+              rails and providers before executing transfers through connected banking or payout APIs.
             </p>
           </div>
         </div>
@@ -123,7 +124,7 @@ export default function SolutionsPage() {
         {/* Solutions Grid */}
         <section aria-labelledby="audiences-heading" className="space-y-8">
           <h2 id="audiences-heading" className="text-2xl font-bold text-white">
-            Who Uses Cross-Border FX Spread &amp; Remittance Router
+            Who Uses Cross-Border FX for Business Remittance &amp; Routing Decisions
           </h2>
 
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">

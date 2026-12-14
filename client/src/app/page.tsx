@@ -27,13 +27,15 @@ import { FAQ_ITEMS } from '@/lib/faq';
 import { BLOG_POSTS } from '@/lib/blog';
 
 export const metadata: Metadata = buildMetadata({
-  title: 'Cross-Border FX Spread & Remittance Router | B2B Payment Routing Software',
+  title: 'Cross-Border FX | B2B Payment & FX Routing Software',
   description:
-    'B2B cross-border payment software that monitors FX spreads in basis points, compares SWIFT vs. local payment rails and fintech partner benchmarks, locks 120-second quotes, and audits international supplier transfers.',
+    'Cross-Border FX is B2B cross-border payment software for comparing FX spreads across SWIFT and local rails before international business payments.',
   path: '/',
   keywords: [
+    'cross-border payments',
+    'international business payments',
+    'B2B payments',
     'cross-border payment software',
-    'B2B international payments',
     'FX routing software',
     'FX spread monitoring',
     'international supplier payments',
@@ -62,19 +64,21 @@ export default function HomePage() {
             <div className="grid grid-cols-1 gap-12 lg:grid-cols-12 lg:items-center">
               <div className="lg:col-span-7 space-y-6">
                 <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
-                  B2B Cross-Border FX Routing &amp; Treasury Optimization Software
+                  B2B Cross-Border Payment &amp; FX Spread Analysis Software
                 </div>
 
                 <h1 className="text-3xl font-bold tracking-tight text-white sm:text-5xl leading-[1.12]">
-                  Cross-Border FX Spread &amp; Remittance Router for B2B Treasury Teams
+                  Cross-Border FX Software for Smarter B2B &amp; International Business Payments
                 </h1>
 
                 <p className="text-base sm:text-lg leading-relaxed text-slate-300 max-w-2xl">
-                  Compare basis-point FX spreads, fixed transfer charges, and settlement speed across{' '}
+                  <strong className="font-semibold text-white">Cross-Border FX</strong> is B2B cross-border payment and
+                  FX spread analysis software built for businesses, finance teams, and treasury professionals. Compare FX
+                  spreads, wire fees, and delivery windows across{' '}
                   <strong className="font-semibold text-white">SWIFT correspondent banking</strong>,{' '}
                   <strong className="font-semibold text-white">local domestic clearing rails</strong>, and{' '}
-                  <strong className="font-semibold text-white">fintech partner rails</strong>—before your finance team
-                  approves an international supplier payment.
+                  <strong className="font-semibold text-white">fintech partner rails</strong> to evaluate routes for
+                  cross-border payments and international business payments before connecting external settlement APIs.
                 </p>
 
                 <div className="flex flex-col sm:flex-row gap-3 pt-2">
@@ -135,11 +139,12 @@ export default function HomePage() {
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="max-w-3xl space-y-3 mb-12">
               <h2 className="text-2xl sm:text-3xl font-bold text-white">
-                Core Capabilities Built for Corporate Payables
+                Core Capabilities for B2B Payments &amp; Treasury Operations
               </h2>
               <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-                Cross-Border FX unifies FX spread visibility, supplier banking directories, policy-based payment routing,
-                and transfer benchmark auditing in one workspace.
+                Built for businesses, finance operations managers, and corporate treasuries, Cross-Border FX unifies FX
+                spread evaluation, commercial supplier profiles, policy-driven route scoring, and transfer cost
+                auditing for B2B payments in one workspace.
               </p>
             </div>
 

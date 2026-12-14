@@ -10,9 +10,9 @@ import { buildMetadata, breadcrumbSchema, faqPageSchema } from '@/lib/seo';
 import { FAQ_ITEMS } from '@/lib/faq';
 
 export const metadata: Metadata = buildMetadata({
-  title: 'FAQ | Cross-Border Payment Routing, FX Spreads & Rails',
+  title: 'Cross-Border Payment & FX Routing FAQ',
   description:
-    'Clear answers on cross-border payment routing, FX spread monitoring, SWIFT vs. local payment rails, dynamic FX routing, and how treasury teams optimize international supplier payments.',
+    'Answers on cross-border payment routing, FX spreads, SWIFT vs. local payment rails, and Cross-Border FX software vs. external banking APIs.',
   path: '/faq',
   keywords: [
     'what is cross-border payment routing',
