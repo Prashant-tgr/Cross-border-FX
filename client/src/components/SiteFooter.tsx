@@ -1,6 +1,5 @@
 import React from 'react';
 import Link from 'next/link';
-import { ArrowRightLeft } from 'lucide-react';
 import { SITE_NAME } from '@/lib/seo';
 
 export function SiteFooter() {
@@ -10,9 +9,13 @@ export function SiteFooter() {
         <div className="grid grid-cols-1 gap-8 md:grid-cols-4">
           <div className="space-y-3">
             <Link href="/" className="inline-flex items-center gap-2.5 text-white font-semibold">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
-                <ArrowRightLeft className="h-4 w-4" aria-hidden="true" />
-              </span>
+              <img
+                src="/cfx-logo.png"
+                alt="CFX"
+                width={32}
+                height={32}
+                className="h-8 w-8 shrink-0 object-contain"
+              />
               <span className="text-sm">{SITE_NAME}</span>
             </Link>
             <p className="text-xs leading-relaxed text-slate-400">

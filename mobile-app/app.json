@@ -1,11 +1,16 @@
 {
   "expo": {
-    "name": "fx-mobile-scaffold",
-    "slug": "fx-mobile-scaffold",
+    "name": "Cross-borderFX",
+    "slug": "cross-border-fx",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#020907"
+    },
     "ios": {
       "supportsTablet": true
     },

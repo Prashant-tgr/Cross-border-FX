@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title">
+  <title id="title">CFX</title>
+  <defs>
+    <linearGradient id="frame" x1="54" y1="48" x2="458" y2="464" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#19F3D1"/>
+      <stop offset=".5" stop-color="#00BFA8"/>
+      <stop offset="1" stop-color="#7C63FF"/>
+    </linearGradient>
+    <linearGradient id="right" x1="132" y1="286" x2="382" y2="160" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#00CDB7"/>
+      <stop offset="1" stop-color="#19EED1"/>
+    </linearGradient>
+    <linearGradient id="left" x1="130" y1="388" x2="382" y2="236" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#5AAEFF"/>
+      <stop offset="1" stop-color="#8061FF"/>
+    </linearGradient>
+  </defs>
+  <rect x="34" y="34" width="444" height="444" rx="106" fill="#081014"/>
+  <rect x="34" y="34" width="444" height="444" rx="106" fill="none" stroke="url(#frame)" stroke-width="12"/>
+
+  <!-- Right-pointing exchange arrow -->
+  <path d="M119 300c0-55 45-100 100-100h121v-47l77 77-77 77v-47H219c-32 0-58 26-58 58v18c-26-8-42-31-42-36Z" fill="url(#right)"/>
+  <!-- Left-pointing exchange arrow -->
+  <path d="M393 212c0 55-45 100-100 100H172v47l-77-77 77-77v47h121c32 0 58-26 58-58v-18c26 8 42 31 42 36Z" fill="url(#left)" opacity=".98"/>
+
+  <path d="M407 93c4 26 17 39 43 43-26 4-39 17-43 43-4-26-17-39-43-43 26-4 39-17 43-43Z" fill="#19EED1"/>
+  <path d="M103 376c4 21 14 31 35 35-21 4-31 14-35 35-4-21-14-31-35-35 21-4 31-14 35-35Z" fill="#19EED1"/>
+</svg>

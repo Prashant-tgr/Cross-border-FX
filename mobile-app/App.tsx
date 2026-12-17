@@ -2,7 +2,7 @@
 // Cross-Border FX — Main Mobile Application Shell
 // Unifies Navigation, Auth Context, Role Gating, Header & Tabs
 // ─────────────────────────────────────────────────────────────────
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -12,6 +12,7 @@ import {
   Platform,
   StatusBar as RNStatusBar,
   Modal,
+  Animated,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -27,6 +28,7 @@ import AnalyticsScreen from './src/screens/AnalyticsScreen';
 import AdminScreen from './src/screens/AdminScreen';
 import LoginScreen from './src/screens/LoginScreen';
 import WelcomeScreen from './src/screens/WelcomeScreen';
+import CfxLogo from './src/components/CfxLogo';
 
 type TabType = 'router' | 'spreads' | 'suppliers' | 'analytics' | 'admin';
 
@@ -103,9 +105,7 @@ function MainApp({ onRequireLogin }: MainAppProps) {
       {/* Top Application Header */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
-          <View style={styles.headerLogo}>
-            <Ionicons name="swap-horizontal" size={20} color={Colors.text} />
-          </View>
+          <CfxLogo size={36} borderRadius={0} />
           <View style={styles.headerBrand}>
             <View style={styles.brandRow}>
               <Text style={styles.brandName} numberOfLines={1}>Cross-Border FX</Text>
@@ -296,17 +296,109 @@ function RootNavigator() {
   return <MainApp onRequireLogin={() => setIsGuestMode(false)} />;
 }
 
+function LaunchSplash({ children }: { children: React.ReactNode }) {
+  const [visible, setVisible] = useState(true);
+  const opacity = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    Animated.timing(opacity, {
+      toValue: 1,
+      duration: 650,
+      useNativeDriver: true,
+    }).start();
+
+    const timer = setTimeout(() => {
+      Animated.timing(opacity, {
+        toValue: 0,
+        duration: 450,
+        useNativeDriver: true,
+      }).start(() => setVisible(false));
+    }, 1500);
+
+    return () => clearTimeout(timer);
+  }, [opacity]);
+
+  if (!visible) return <>{children}</>;
+
+  return (
+    <View style={styles.launchRoot}>
+      {children}
+      <Animated.View style={[styles.launchOverlay, { opacity }]}>
+        <StatusBar style="light" />
+        <View style={styles.launchGlow} />
+        <View style={styles.launchCenter}>
+          <CfxLogo size={96} borderRadius={0} />
+          <Text style={styles.launchWordmark}>CFX</Text>
+          <Text style={styles.launchBrand}>Cross-Border FX</Text>
+          <Text style={styles.launchTagline}>Smarter Decisions. Better Cross-Border Payments.</Text>
+        </View>
+        <Text style={styles.launchWebsite}>www.crossboundary.online</Text>
+      </Animated.View>
+    </View>
+  );
+}
+
 export default function App() {
   return (
     <SafeAreaProvider>
       <AuthProvider>
-        <RootNavigator />
+        <LaunchSplash>
+          <RootNavigator />
+        </LaunchSplash>
       </AuthProvider>
     </SafeAreaProvider>
   );
 }
 
 const styles = StyleSheet.create({
+  launchRoot: {
+    flex: 1,
+  },
+  launchOverlay: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#020907',
+  },
+  launchGlow: {
+    position: 'absolute',
+    width: 320,
+    height: 320,
+    borderRadius: 160,
+    backgroundColor: '#00D8C0',
+    opacity: 0.08,
+  },
+  launchCenter: {
+    alignItems: 'center',
+  },
+  launchWordmark: {
+    marginTop: 18,
+    fontSize: 58,
+    lineHeight: 62,
+    fontWeight: '800',
+    letterSpacing: 8,
+    color: '#FFFFFF',
+  },
+  launchBrand: {
+    marginTop: 2,
+    fontSize: 24,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  launchTagline: {
+    marginTop: 14,
+    maxWidth: 300,
+    textAlign: 'center',
+    fontSize: 14,
+    lineHeight: 20,
+    color: '#82EFD9',
+  },
+  launchWebsite: {
+    position: 'absolute',
+    bottom: 34,
+    fontSize: 12,
+    color: '#83AFA8',
+  },
   splashContainer: {
     flex: 1,
     backgroundColor: Colors.bg,

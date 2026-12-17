@@ -1,6 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
-import { ArrowRightLeft, ArrowRight } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { MobileMenu } from './MobileMenu';
 
 const NAV_LINKS = [
@@ -18,9 +18,13 @@ export function SiteHeader() {
     <header className="sticky top-0 z-50 border-b border-slate-800/90 bg-slate-950/90 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <Link href="/" className="flex items-center gap-3 min-w-0 group">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 group-hover:bg-emerald-500/20 transition">
-            <ArrowRightLeft className="h-4 w-4" aria-hidden="true" />
-          </span>
+          <img
+            src="/cfx-logo.png"
+            alt="CFX"
+            width={36}
+            height={36}
+            className="h-9 w-9 shrink-0 object-contain"
+          />
           <span className="flex flex-col min-w-0">
             <span className="text-sm sm:text-base font-semibold tracking-tight text-white truncate">
               Cross-Border FX

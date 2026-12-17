@@ -3,7 +3,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import {
-  ArrowRightLeft,
   TrendingDown,
   Clock,
   ShieldCheck,
@@ -626,9 +625,9 @@ export default function DashboardPage() {
             <Link
               href="/"
               title="Return to Cross-Border FX overview"
-              className="h-10 w-10 shrink-0 rounded-xl bg-gradient-to-tr from-emerald-500 to-cyan-500 flex items-center justify-center shadow-lg shadow-emerald-500/20 hover:opacity-90 transition"
+              className="h-10 w-10 shrink-0 overflow-hidden rounded-xl hover:opacity-90 transition"
             >
-              <ArrowRightLeft className="h-5 w-5 text-white" />
+              <img src="/cfx-logo.png" alt="CFX" className="h-full w-full object-contain" />
             </Link>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
