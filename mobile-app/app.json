@@ -16,9 +16,8 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#020907",
         "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
@@ -32,8 +31,9 @@
     ],
     "extra": {
       "eas": {
-        "projectId": "797a577f-f5fb-48a9-9ea1-0a8832d30af0"
+        "projectId": "8e2ad916-8e12-4cdf-86e5-cd9c09889543"
       }
-    }
+    },
+    "owner": "ricoz_fx"
   }
 }

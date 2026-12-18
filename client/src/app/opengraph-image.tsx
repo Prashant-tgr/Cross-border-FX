@@ -47,7 +47,7 @@ export default function OpenGraphImage() {
               Cross-Border FX
             </span>
             <span style={{ fontSize: '14px', color: '#94a3b8' }}>
-              www.crossboundary.online
+              www.crossborderfx.cv
             </span>
           </div>
         </div>

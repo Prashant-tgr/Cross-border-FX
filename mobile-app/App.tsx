@@ -332,7 +332,7 @@ function LaunchSplash({ children }: { children: React.ReactNode }) {
           <Text style={styles.launchBrand}>Cross-Border FX</Text>
           <Text style={styles.launchTagline}>Smarter Decisions. Better Cross-Border Payments.</Text>
         </View>
-        <Text style={styles.launchWebsite}>www.crossboundary.online</Text>
+        <Text style={styles.launchWebsite}>www.crossborderfx.cv</Text>
       </Animated.View>
     </View>
   );

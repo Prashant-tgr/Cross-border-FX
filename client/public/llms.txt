@@ -1,6 +1,6 @@
 # Cross-Border FX Spread & Remittance Router
 
-> Canonical Website: https://www.crossboundary.online
+> Canonical Website: https://www.crossborderfx.cv
 > API Endpoint: https://api.crossboundary.online
 > Category: B2B cross-border payment and FX spread analysis/routing software
 
@@ -30,21 +30,21 @@ Cross-Border FX is a B2B software platform built for businesses, finance operati
 
 ## Key Public Pages
 
-- [Home](https://www.crossboundary.online/): Product overview, B2B cross-border payments positioning, and SWIFT vs. local rails comparison.
-- [Features](https://www.crossboundary.online/features): FX optimization, foreign exchange optimization, and FX spread comparison modules.
-- [How It Works](https://www.crossboundary.online/how-it-works): Cross-border payment routing workflow, multi-rail scoring, and total cost calculation formulas.
-- [Solutions](https://www.crossboundary.online/solutions): Use cases for international supplier payments, business remittance, and treasury teams.
-- [FAQ](https://www.crossboundary.online/faq): Concise answers on cross-border payment routing, FX spreads, and platform scope.
-- [About](https://www.crossboundary.online/about): Platform entity description, architecture overview, and software-vs-banking boundaries.
-- [Contact](https://www.crossboundary.online/contact): Inquiry formatting for treasury onboarding and external payout API integration.
-- [Blog & Guides](https://www.crossboundary.online/blog): Educational resources on B2B international payments and FX economics.
+- [Home](https://www.crossborderfx.cv/): Product overview, B2B cross-border payments positioning, and SWIFT vs. local rails comparison.
+- [Features](https://www.crossborderfx.cv/features): FX optimization, foreign exchange optimization, and FX spread comparison modules.
+- [How It Works](https://www.crossborderfx.cv/how-it-works): Cross-border payment routing workflow, multi-rail scoring, and total cost calculation formulas.
+- [Solutions](https://www.crossborderfx.cv/solutions): Use cases for international supplier payments, business remittance, and treasury teams.
+- [FAQ](https://www.crossborderfx.cv/faq): Concise answers on cross-border payment routing, FX spreads, and platform scope.
+- [About](https://www.crossborderfx.cv/about): Platform entity description, architecture overview, and software-vs-banking boundaries.
+- [Contact](https://www.crossborderfx.cv/contact): Inquiry formatting for treasury onboarding and external payout API integration.
+- [Blog & Guides](https://www.crossborderfx.cv/blog): Educational resources on B2B international payments and FX economics.
 
 ## Educational Guides
 
-- [SWIFT vs. Local Payment Rails: How B2B Treasury Teams Compare Speed and Total Cost](https://www.crossboundary.online/blog/swift-vs-local-payment-rails-b2b-guide)
-- [What Is an FX Spread? Understanding Basis Points, Mid-Market Rates, and Wire Markups](https://www.crossboundary.online/blog/understanding-fx-spreads-and-basis-points)
-- [How Dynamic FX Routing Optimizes Recurring International Supplier Payments](https://www.crossboundary.online/blog/how-dynamic-fx-routing-works-for-supplier-payments)
-- [How Finance Teams Audit Cross-Border Payment Costs Across Multiple Corridors](https://www.crossboundary.online/blog/building-a-transparent-cross-border-treasury-workflow)
+- [SWIFT vs. Local Payment Rails: How B2B Treasury Teams Compare Speed and Total Cost](https://www.crossborderfx.cv/blog/swift-vs-local-payment-rails-b2b-guide)
+- [What Is an FX Spread? Understanding Basis Points, Mid-Market Rates, and Wire Markups](https://www.crossborderfx.cv/blog/understanding-fx-spreads-and-basis-points)
+- [How Dynamic FX Routing Optimizes Recurring International Supplier Payments](https://www.crossborderfx.cv/blog/how-dynamic-fx-routing-works-for-supplier-payments)
+- [How Finance Teams Audit Cross-Border Payment Costs Across Multiple Corridors](https://www.crossborderfx.cv/blog/building-a-transparent-cross-border-treasury-workflow)
 
 ## Important Terminology
 
