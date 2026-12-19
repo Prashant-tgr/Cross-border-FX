@@ -1,7 +1,7 @@
 # Cross-Border FX Spread & Remittance Router
 
 > Canonical Website: https://www.crossborderfx.cv
-> API Endpoint: https://api.crossboundary.online
+> API Endpoint: https://api.crossborderfx.cv/api
 > Category: B2B cross-border payment and FX spread analysis/routing software
 
 Cross-Border FX is a B2B software platform built for businesses, finance operations teams, and corporate treasury professionals to compare FX spreads, evaluate international payment routes across available rails and providers, organize supplier banking profiles, and audit cross-border payment costs.

@@ -82,7 +82,7 @@ export default function AboutPage() {
               <Server className="h-5 w-5 text-cyan-400" aria-hidden="true" />
               <h3 className="text-base font-semibold text-white">Routing &amp; API Layer</h3>
               <p className="text-xs sm:text-sm leading-relaxed text-slate-400">
-                Node.js and Express API hosted at <code className="text-slate-200">api.crossboundary.online</code>,
+                Node.js and Express API hosted at <code className="text-slate-200">api.crossborderfx.cv</code>,
                 backed by MongoDB Atlas for supplier profiles, corridor benchmarks, and transfer audit records.
               </p>
             </article>

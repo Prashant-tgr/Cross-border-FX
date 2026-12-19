@@ -19,7 +19,7 @@ COPY . .
 ARG NEXT_PUBLIC_API_URL
 ARG NEXT_PUBLIC_SITE_URL
 
-ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-https://api.crossboundary.online/api}
+ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-https://api.crossborderfx.cv/api}
 ENV NEXT_PUBLIC_SITE_URL=${NEXT_PUBLIC_SITE_URL:-https://www.crossborderfx.cv}
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_ENV=production

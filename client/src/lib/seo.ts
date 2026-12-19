@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://www.crossborderfx.cv').replace(/\/$/, '');
-export const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'https://api.crossboundary.online/api').replace(/\/$/, '');
+export const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'https://api.crossborderfx.cv/api').replace(/\/$/, '');
 
 export const BRAND_NAME = 'Cross-Border FX';
 export const SITE_NAME = 'Cross-Border FX Spread & Remittance Router';
