@@ -272,25 +272,48 @@ export async function resendEmailVerificationApi(email: string): Promise<string>
   return json.message;
 }
 
-export async function getMeApi(): Promise<AuthResponse['user'] | null> {
-  try {
-    const token = await storage.getToken();
-    if (!token) return null;
+export type SessionValidationResult =
+  | { status: 'authenticated'; user: AuthResponse['user'] }
+  | { status: 'unauthenticated' }
+  | { status: 'temporary_error'; message: string };
 
+export async function getMeApi(): Promise<SessionValidationResult> {
+  let token: string | null;
+  try {
+    token = await storage.getToken();
+  } catch {
+    return { status: 'temporary_error', message: 'Unable to access secure session storage.' };
+  }
+  if (!token) return { status: 'unauthenticated' };
+
+  try {
     const res = await fetch(`${API_BASE_URL}/auth/me`, {
       headers: { Authorization: `Bearer ${token}` },
     });
 
     if (res.ok) {
-      const json = await res.json();
-      return json.data.user;
-    } else {
-      await storage.deleteToken();
+      try {
+        const json = await res.json();
+        if (json.data?.user) return { status: 'authenticated', user: json.data.user };
+      } catch {
+        return { status: 'temporary_error', message: 'Session verification returned an invalid response.' };
+      }
+      return { status: 'temporary_error', message: 'Session verification returned an invalid response.' };
     }
+    if (res.status === 401) return { status: 'unauthenticated' };
+    if (res.status === 429) {
+      return { status: 'temporary_error', message: 'Too many authentication requests. Please wait before trying again.' };
+    }
+    if (res.status >= 500) {
+      return { status: 'temporary_error', message: 'Unable to verify your session because the server is temporarily unavailable.' };
+    }
+    if (res.status === 403) {
+      return { status: 'temporary_error', message: 'Session verification is temporarily unavailable.' };
+    }
+    return { status: 'temporary_error', message: 'Unable to verify your session. Please try again.' };
   } catch {
-    // Offline or server unavailable
+    return { status: 'temporary_error', message: 'Network unavailable. Your saved session will be kept.' };
   }
-  return null;
 }
 
 export async function logoutApi(): Promise<void> {

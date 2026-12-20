@@ -272,7 +272,7 @@ function MainApp({ onRequireLogin, initialTab = 'router' }: MainAppProps) {
 }
 
 function RootNavigator() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, sessionError } = useAuth();
   const [isGuestMode, setIsGuestMode] = useState(false);
   const [hasStartedOnboarding, setHasStartedOnboarding] = useState(false);
   const [showPricingAfterLogin, setShowPricingAfterLogin] = useState(false);
@@ -307,6 +307,7 @@ function RootNavigator() {
       <SafeAreaView style={styles.authSafeArea}>
         <StatusBar style="light" />
         <LoginScreen
+          sessionError={sessionError}
           onSuccess={() => {
             setShowPricingAfterLogin(true);
             setIsGuestMode(false);

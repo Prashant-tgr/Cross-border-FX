@@ -8,7 +8,7 @@
 //   - lucide-react icons → Ionicons (@expo/vector-icons)
 //   - Navigation: replace modal close → navigation.replace('(tabs)')
 // ─────────────────────────────────────────────────────────────────
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -37,9 +37,10 @@ interface LoginScreenProps {
   onSuccess?: () => void;
   onClose?: () => void;
   onContinueAsGuest?: () => void;
+  sessionError?: string | null;
 }
 
-export default function LoginScreen({ onSuccess, onClose, onContinueAsGuest }: LoginScreenProps) {
+export default function LoginScreen({ onSuccess, onClose, onContinueAsGuest, sessionError }: LoginScreenProps) {
   const { login, register, verifyEmail } = useAuth();
 
   const [mode, setMode] = useState<Mode>('login');
@@ -56,6 +57,7 @@ export default function LoginScreen({ onSuccess, onClose, onContinueAsGuest }: L
   const [isResendingCode, setIsResendingCode] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const submitting = useRef(false);
 
   useEffect(() => {
     if (resendCountdown === 0) return;
@@ -68,6 +70,7 @@ export default function LoginScreen({ onSuccess, onClose, onContinueAsGuest }: L
   }, [resendCountdown]);
 
   const handleSubmit = async () => {
+    if (submitting.current) return;
     setError(null);
     setNotice(null);
 
@@ -88,6 +91,7 @@ export default function LoginScreen({ onSuccess, onClose, onContinueAsGuest }: L
       return;
     }
 
+    submitting.current = true;
     setLoading(true);
     try {
       if (mode === 'login') {
@@ -107,6 +111,7 @@ export default function LoginScreen({ onSuccess, onClose, onContinueAsGuest }: L
       const msg = err instanceof Error ? err.message : 'Authentication failed.';
       setError(msg);
     } finally {
+      submitting.current = false;
       setLoading(false);
     }
   };
@@ -232,10 +237,10 @@ export default function LoginScreen({ onSuccess, onClose, onContinueAsGuest }: L
           )}
 
           {/* Error */}
-          {error && (
+          {(error || sessionError) && (
             <View style={styles.errorBox}>
               <Ionicons name="alert-circle" size={16} color={Colors.rose} />
-              <Text style={styles.errorText}>{error}</Text>
+              <Text style={styles.errorText}>{error || sessionError}</Text>
             </View>
           )}
           {notice && (

@@ -8,11 +8,7 @@ const TOKEN_KEY = 'fx_auth_token';
 
 export const storage = {
   getToken: async (): Promise<string | null> => {
-    try {
-      return await SecureStore.getItemAsync(TOKEN_KEY);
-    } catch {
-      return null;
-    }
+    return SecureStore.getItemAsync(TOKEN_KEY);
   },
 
   setToken: async (token: string): Promise<void> => {
