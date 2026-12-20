@@ -53,6 +53,7 @@ import {
   verifyEmailApi,
   resendEmailVerificationApi,
   AuthResponse,
+  API_BASE_URL,
 } from '@/lib/api';
 import {
   RateFeedCorridor,
@@ -485,6 +486,11 @@ export default function DashboardPage() {
   };
 
   const handleLogout = () => {
+    void fetch(`${API_BASE_URL}/auth/logout`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    }).catch(() => undefined);
     localStorage.removeItem('token');
     setCurrentUser(null);
     setIsProfileMenuOpen(false);

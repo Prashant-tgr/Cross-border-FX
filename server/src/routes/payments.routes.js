@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { protect, restrictTo } from '../middleware/auth.js';
+import { protect, requireCookieCsrfProtection, restrictTo } from '../middleware/auth.js';
 import {
   createSubscription,
   verifyPayment,
@@ -15,7 +15,7 @@ import {
 
 const router = Router();
 
-router.use(protect);
+router.use(requireCookieCsrfProtection, protect);
 router.post('/razorpay/subscription/create', createSubscription);
 router.post('/razorpay/verify', verifyPayment);
 router.get('/subscription/status', subscriptionStatus);

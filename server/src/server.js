@@ -61,7 +61,7 @@ app.use(helmet());
 app.use(compression());
 
 // 4. Dynamic Multi-Origin CORS
-const allowedOrigins = (process.env.CORS_ORIGIN || 'http://localhost:3000')
+const allowedOrigins = `${process.env.CORS_ORIGIN || 'http://localhost:3000'},https://crossborderfx.cv,https://www.crossborderfx.cv`
   .split(',')
   .map((origin) => origin.trim());
 

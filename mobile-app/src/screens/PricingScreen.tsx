@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Linking, Pressable, ScrollView, Text, View, StyleSheet } from 'react-native';
 import { useAuth } from '../context/AuthContext';
-import { fetchSubscriptionStatus } from '../lib/api';
+import { createCheckoutHandoff, fetchSubscriptionStatus } from '../lib/api';
 import { Colors, Radius, Spacing } from '../constants/theme';
 
 const plans = [
@@ -19,7 +19,7 @@ export default function PricingScreen({ onPlanSelected, onRequireLogin }: { onPl
   const [subscription, setSubscription] = useState<any>(null);
   const submitting = useRef(false);
   const awaitingCheckout = useRef(false);
-  const checkoutUrl = process.env.EXPO_PUBLIC_CHECKOUT_URL ?? 'https://crossborderfx.cv/pricing';
+  const checkoutBaseUrl = process.env.EXPO_PUBLIC_CHECKOUT_URL ?? 'https://crossborderfx.cv/handoff';
 
   const refreshCheckoutStatus = async () => {
     try {
@@ -59,16 +59,15 @@ export default function PricingScreen({ onPlanSelected, onRequireLogin }: { onPl
       return;
     }
     if (submitting.current) return;
-
     submitting.current = true;
     setCheckingPlan(planId);
     try {
+      const handoff = await createCheckoutHandoff();
       awaitingCheckout.current = true;
-      setSubscription(null);
-      setCheckoutMessage(`Checkout for ${planId === 'growth' ? 'Growth' : 'Business'} opened securely in the browser. Complete, cancel, or retry; if the payment fails or is cancelled, choose the plan again. Return to the app to refresh status.`);
-      await Linking.openURL(checkoutUrl);
+      setCheckoutMessage('Opening secure website checkout...');
+      await Linking.openURL(`${checkoutBaseUrl}#code=${encodeURIComponent(handoff.code)}`);
     } catch (selectError) {
-      setError(selectError instanceof Error ? selectError.message : 'Unable to start checkout.');
+      setError(selectError instanceof Error ? selectError.message : 'Unable to start secure checkout.');
     } finally {
       submitting.current = false;
       setCheckingPlan(null);

@@ -31,6 +31,13 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      {
+        source: '/handoff',
+        headers: [
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'Cache-Control', value: 'no-store' },
+        ],
+      },
     ];
   },
   async redirects() {

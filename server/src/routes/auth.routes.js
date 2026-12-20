@@ -9,9 +9,11 @@ import {
   getMe,
   requestPasswordReset,
   resetPassword,
+  logout,
 } from '../controllers/auth.controller.js';
-import { protect } from '../middleware/auth.js';
+import { protect, requireCookieCsrfProtection } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
+import { createCheckoutHandoff, exchangeCheckoutHandoff } from '../controllers/handoff.controller.js';
 
 const router = Router();
 
@@ -92,6 +94,22 @@ const resendEmailVerificationLimiter = rateLimit({
   message: { status: 'fail', message: 'Too many code requests. Please try again later.' },
 });
 
+const checkoutHandoffCreateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { status: 'fail', message: 'Too many checkout handoff requests. Please try again later.' },
+});
+
+const checkoutHandoffExchangeLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { status: 'fail', message: 'Too many checkout handoff attempts. Please try again later.' },
+});
+
 router.post('/register', registerLimiter, validate(registerSchema), register);
 router.post('/verify-email', emailVerificationLimiter, validate(emailVerificationSchema), verifyEmail);
 router.post(
@@ -104,5 +122,8 @@ router.post('/login', validate(loginSchema), login);
 router.post('/forgot-password', forgotPasswordLimiter, validate(passwordResetRequestSchema), requestPasswordReset);
 router.post('/reset-password', resetPasswordLimiter, validate(passwordResetSchema), resetPassword);
 router.get('/me', protect, getMe);
+router.post('/logout', requireCookieCsrfProtection, logout);
+router.post('/checkout-handoff', checkoutHandoffCreateLimiter, protect, createCheckoutHandoff);
+router.post('/checkout-handoff/exchange', checkoutHandoffExchangeLimiter, requireCookieCsrfProtection, exchangeCheckoutHandoff);
 
 export default router;

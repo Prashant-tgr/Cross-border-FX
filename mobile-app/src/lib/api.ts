@@ -643,6 +643,17 @@ export async function fetchSubscriptionStatus(): Promise<any> {
   return json.subscription ?? null;
 }
 
+export async function createCheckoutHandoff(): Promise<{ code: string; returnTo: string }> {
+  const response = await fetch(`${API_BASE_URL}/auth/checkout-handoff`, {
+    method: 'POST',
+    headers: await authJson(),
+    body: JSON.stringify({ returnTo: '/pricing' }),
+  });
+  const json = await response.json();
+  if (!response.ok) throw new Error(json.message || 'Unable to prepare secure checkout.');
+  return json;
+}
+
 export async function fetchAdminUsers(): Promise<AdminUser[]> {
   const token = await storage.getToken();
   if (!token) throw new Error('Authentication required: Admin token missing.');

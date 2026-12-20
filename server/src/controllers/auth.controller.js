@@ -46,6 +46,12 @@ const signToken = (user) => {
   );
 };
 
+const setWebSessionCookie = (res, token) => {
+  const options = { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/' };
+  if (process.env.NODE_ENV === 'production') options.domain = process.env.WEB_COOKIE_DOMAIN || '.crossborderfx.cv';
+  res.cookie('cfx_web_session', token, options);
+};
+
 const createAuthResponse = (user) => ({
   token: signToken(user),
   data: {
@@ -168,7 +174,9 @@ export const verifyEmail = async (req, res, next) => {
     }
 
     const verifiedUser = await User.findById(user._id);
-    return res.status(200).json({ status: 'success', ...createAuthResponse(verifiedUser) });
+    const authResponse = createAuthResponse(verifiedUser);
+    setWebSessionCookie(res, authResponse.token);
+    return res.status(200).json({ status: 'success', ...authResponse });
   } catch (error) {
     next(error);
   }
@@ -237,7 +245,9 @@ export const login = async (req, res, next) => {
       return next(new AppError('Please verify your email before signing in.', 403));
     }
 
-    res.status(200).json({ status: 'success', ...createAuthResponse(user) });
+    const authResponse = createAuthResponse(user);
+    setWebSessionCookie(res, authResponse.token);
+    res.status(200).json({ status: 'success', ...authResponse });
   } catch (error) {
     next(error);
   }
@@ -357,4 +367,11 @@ export const getMe = async (req, res, next) => {
   } catch (error) {
     next(error);
   }
+};
+
+export const logout = async (req, res) => {
+  const options = { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/' };
+  if (process.env.NODE_ENV === 'production') options.domain = process.env.WEB_COOKIE_DOMAIN || '.crossborderfx.cv';
+  res.clearCookie('cfx_web_session', options);
+  res.status(200).json({ status: 'success', message: 'Logged out.' });
 };

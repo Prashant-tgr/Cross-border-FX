@@ -2,11 +2,27 @@ import jwt from 'jsonwebtoken';
 import { User } from '../models/User.js';
 import { AppError } from './error.js';
 
+export const requireCookieCsrfProtection = (req, res, next) => {
+  if (req.headers.authorization?.startsWith('Bearer ')) return next();
+  if (!req.headers.cookie?.includes('cfx_web_session=')) return next();
+  const allowedOrigins = (process.env.CORS_ORIGIN || 'http://localhost:3000,https://crossborderfx.cv,https://www.crossborderfx.cv')
+    .split(',')
+    .map((origin) => origin.trim());
+  const origin = req.headers.origin;
+  if (origin && allowedOrigins.includes(origin) && req.headers['x-requested-with'] === 'XMLHttpRequest') return next();
+  return next(new AppError('Cookie-authenticated request failed CSRF validation.', 403));
+};
+
 export const protect = async (req, res, next) => {
   try {
     let token;
     if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
       token = req.headers.authorization.split(' ')[1];
+    }
+    if (!token) {
+      const cookieHeader = req.headers.cookie || '';
+      const match = cookieHeader.split(';').map((item) => item.trim()).find((item) => item.startsWith('cfx_web_session='));
+      if (match) token = decodeURIComponent(match.slice(match.indexOf('=') + 1));
     }
 
     if (!token) {

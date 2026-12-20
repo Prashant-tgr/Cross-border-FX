@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, X } from 'lucide-react';
 import { SiteHeader } from '@/components/SiteHeader';
 import { SiteFooter } from '@/components/SiteFooter';
@@ -20,18 +20,33 @@ export default function PricingPage() {
   const router = useRouter();
   const [checkingPlan, setCheckingPlan] = useState<string | null>(null);
   const [checkoutError, setCheckoutError] = useState('');
+  const [checkoutNotice, setCheckoutNotice] = useState('');
+  const submitting = useRef(false);
+  const [razorpayReady, setRazorpayReady] = useState(false);
 
   useEffect(() => {
-    if (document.querySelector('script[data-cfx-razorpay]')) return;
+    const existingScript = document.querySelector<HTMLScriptElement>('script[data-cfx-razorpay]');
+    if (existingScript) {
+      if ((window as unknown as { Razorpay?: unknown }).Razorpay) {
+        setRazorpayReady(true);
+      } else {
+        existingScript.addEventListener('load', () => setRazorpayReady(true), { once: true });
+      }
+      return;
+    }
     const script = document.createElement('script');
     script.src = 'https://checkout.razorpay.com/v1/checkout.js';
     script.async = true;
     script.dataset.cfxRazorpay = 'true';
+    script.onload = () => setRazorpayReady(true);
+    script.onerror = () => setCheckoutError('Razorpay Checkout could not load. Check your network connection and retry.');
     document.body.appendChild(script);
   }, []);
 
   const selectPlan = async (planId: string) => {
+    if (submitting.current) return;
     setCheckoutError('');
+    setCheckoutNotice('');
     if (planId === 'enterprise') {
       router.push('/contact');
       return;
@@ -42,22 +57,29 @@ export default function PricingPage() {
     }
 
     const token = localStorage.getItem('token');
-    if (!token) {
-      router.push('/app');
-      return;
-    }
 
+    submitting.current = true;
     setCheckingPlan(planId);
+    let checkoutOpened = false;
     try {
       const createResponse = await fetch(`${API_BASE_URL}/payments/razorpay/subscription/create`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ planId }),
       });
       const checkout = await createResponse.json();
       if (!createResponse.ok) throw new Error(checkout.message || 'Unable to start checkout.');
+      if (checkout.provider === 'mock' || checkout.simulated) {
+        throw new Error('Mock payment mode is active. This backend response is not a real Razorpay transaction and was not submitted for mock success activation.');
+      }
       if (checkout.provider === 'razorpay') {
-        const RazorpayCheckout = (window as unknown as { Razorpay?: new (options: unknown) => { open: () => void } }).Razorpay;
+        const RazorpayCheckout = (window as unknown as {
+          Razorpay?: new (options: unknown) => {
+            open: () => void;
+            on: (event: string, handler: (response: unknown) => void) => void;
+          };
+        }).Razorpay;
         if (!RazorpayCheckout) throw new Error('Razorpay Checkout has not loaded. Please try again.');
         const checkoutInstance = new RazorpayCheckout({
           key: checkout.keyId,
@@ -68,7 +90,8 @@ export default function PricingPage() {
             try {
               const verifyResponse = await fetch(`${API_BASE_URL}/payments/razorpay/verify`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                credentials: 'include',
+                headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
                 body: JSON.stringify({
                   razorpay_payment_id: response.razorpay_payment_id,
                   razorpay_subscription_id: response.razorpay_subscription_id,
@@ -77,30 +100,48 @@ export default function PricingPage() {
               });
               const verification = await verifyResponse.json();
               if (!verifyResponse.ok) throw new Error(verification.message || 'Unable to verify subscription.');
+              const statusResponse = await fetch(`${API_BASE_URL}/payments/subscription/status`, {
+                credentials: 'include',
+                headers: { 'X-Requested-With': 'XMLHttpRequest', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+              });
+              if (!statusResponse.ok) throw new Error('Payment was verified, but subscription status could not be refreshed.');
+              setCheckoutNotice('Payment verified by the backend and subscription status refreshed. Tier-specific entitlements are not currently configured or enforced.');
+              submitting.current = false;
+              setCheckingPlan(null);
               router.push('/billing');
             } catch (verificationError) {
+              submitting.current = false;
+              setCheckingPlan(null);
               setCheckoutError(verificationError instanceof Error ? verificationError.message : 'Unable to verify subscription.');
             }
           },
+          modal: {
+            ondismiss: () => {
+              submitting.current = false;
+              setCheckingPlan(null);
+              setCheckoutNotice('Checkout cancelled. No backend payment verification was performed.');
+            },
+          },
+        });
+        checkoutInstance.on('payment.failed', () => {
+          submitting.current = false;
+          setCheckingPlan(null);
+          setCheckoutError('Razorpay payment failed. Please retry; no payment success was accepted without backend verification.');
         });
         checkoutInstance.open();
+        checkoutOpened = true;
         return;
       }
-      if (!checkout.simulated) {
-        throw new Error('Checkout is not available until the live/test payment provider setup is completed.');
-      }
-      const verifyResponse = await fetch(`${API_BASE_URL}/payments/razorpay/verify`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ paymentId: checkout.paymentId, subscriptionId: checkout.subscriptionId, signature: checkout.checkoutSignature, outcome: 'success' }),
-      });
-      const verification = await verifyResponse.json();
-      if (!verifyResponse.ok) throw new Error(verification.message || 'Unable to complete simulated checkout.');
-      router.push('/billing');
+      throw new Error('Checkout response did not identify a supported Razorpay or mock provider.');
     } catch (error) {
+      submitting.current = false;
+      setCheckingPlan(null);
       setCheckoutError(error instanceof Error ? error.message : 'Unable to start checkout.');
     } finally {
-      setCheckingPlan(null);
+      if (!checkoutOpened) {
+        submitting.current = false;
+        setCheckingPlan(null);
+      }
     }
   };
 
@@ -122,6 +163,11 @@ export default function PricingPage() {
         {checkoutError && (
           <div className="mx-auto mt-8 max-w-6xl px-4">
             <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-300">{checkoutError}</p>
+          </div>
+        )}
+        {checkoutNotice && (
+          <div className="mx-auto mt-8 max-w-6xl px-4">
+            <p role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-300">{checkoutNotice}</p>
           </div>
         )}
 
@@ -159,7 +205,7 @@ export default function PricingPage() {
                 <button
                   type="button"
                   onClick={() => void selectPlan(plan.id)}
-                  disabled={checkingPlan !== null}
+                  disabled={checkingPlan !== null || (!razorpayReady && plan.id !== 'starter' && plan.id !== 'enterprise')}
                   className={`mt-7 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${plan.recommended ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400' : 'border border-slate-700 bg-slate-900 text-white hover:bg-slate-800'}`}
                 >
                   {checkingPlan === plan.id ? 'Preparing…' : plan.id === 'enterprise' ? 'Contact sales' : plan.id === 'starter' ? 'Start free' : 'Choose plan'}

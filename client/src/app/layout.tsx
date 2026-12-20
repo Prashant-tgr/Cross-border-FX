@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from 'next';
-import Script from 'next/script';
 import './globals.css';
 import {
   SITE_URL,
@@ -9,6 +8,7 @@ import {
   websiteSchema,
 } from '@/lib/seo';
 import { JsonLd } from '@/components/JsonLd';
+import { AnalyticsScripts } from '@/components/AnalyticsScripts';
 
 export const viewport: Viewport = {
   themeColor: '#020617',
@@ -72,20 +72,7 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col bg-slate-950 text-slate-100 selection:bg-emerald-500/30 selection:text-emerald-100">
         <JsonLd data={[organizationSchema(), websiteSchema()]} />
 
-        {/* Google Analytics 4 */}
-        <Script
-          src="https://www.googletagmanager.com/gtag/js?id=G-3LHSTPD9KB"
-          strategy="afterInteractive"
-        />
-
-        <Script id="google-analytics" strategy="afterInteractive">
-          {`
-            window.dataLayer = window.dataLayer || [];
-            function gtag(){dataLayer.push(arguments);}
-            gtag('js', new Date());
-            gtag('config', 'G-3LHSTPD9KB');
-          `}
-        </Script>
+        <AnalyticsScripts />
 
         {children}
       </body>

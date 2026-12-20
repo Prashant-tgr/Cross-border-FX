@@ -535,7 +535,8 @@ export interface AuthResponse {
 export async function loginApi(email: string, password: string): Promise<AuthResponse> {
   const res = await fetch(`${API_BASE_URL}/auth/login`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
     body: JSON.stringify({ email, password }),
   });
 
@@ -609,7 +610,8 @@ export async function registerApi(payload: {
 export async function verifyEmailApi(payload: { email: string; otp: string }): Promise<AuthResponse> {
   const res = await fetch(`${API_BASE_URL}/auth/verify-email`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
     body: JSON.stringify(payload),
   });
 
@@ -642,16 +644,15 @@ export async function resendEmailVerificationApi(email: string): Promise<string>
 export async function getMeApi(): Promise<AuthResponse['user'] | null> {
   try {
     const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
-    if (!token) return null;
-
     const res = await fetch(`${API_BASE_URL}/auth/me`, {
-      headers: { Authorization: `Bearer ${token}` },
+      credentials: 'include',
+      headers: { 'X-Requested-With': 'XMLHttpRequest', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     });
 
     if (res.ok) {
       const json = await res.json();
       return json.data.user;
-    } else {
+    } else if (token) {
       localStorage.removeItem('token');
     }
   } catch {
