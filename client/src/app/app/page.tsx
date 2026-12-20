@@ -64,6 +64,7 @@ import {
   AdminUser,
 } from '@/types/fx';
 import { trackGA4Event, trackGA4EventOnce } from '@/lib/analytics';
+import { PaymentAdminPanel } from '@/components/PaymentAdminPanel';
 
 const RESEND_CODE_COOLDOWN_SECONDS = 60;
 
@@ -400,6 +401,9 @@ export default function DashboardPage() {
         setIsAuthModalOpen(false);
         setAuthNotice(null);
 
+        window.location.assign('/pricing');
+        return;
+
         const [supplierData, analyticsData] = await Promise.all([fetchSuppliers(), fetchAnalytics()]);
         setSuppliers(supplierData);
         setAnalytics(analyticsData);
@@ -439,6 +443,8 @@ export default function DashboardPage() {
       setCurrentUser(res.user);
       setIsAuthModalOpen(false);
       setAuthNotice(null);
+      window.location.assign('/pricing');
+      return;
 
       const [supplierData, analyticsData] = await Promise.all([fetchSuppliers(), fetchAnalytics()]);
       setSuppliers(supplierData);
@@ -1476,6 +1482,7 @@ export default function DashboardPage() {
 
         {activeTab === 'admin' && currentUser?.role === 'admin' && (
           <div className="space-y-8 animate-in fade-in">
+            <PaymentAdminPanel />
             {/* Admin Header */}
             <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 bg-gradient-to-r from-purple-950/40 via-slate-900 to-slate-900 p-6 rounded-2xl border border-purple-500/30">
               <div>

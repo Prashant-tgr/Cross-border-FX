@@ -13,7 +13,8 @@ export const protect = async (req, res, next) => {
       return next(new AppError('You are not logged in. Please log in to get access.', 401));
     }
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'super_secret_cross_border_fx_jwt_key_2026');
+    if (!process.env.JWT_SECRET) return next(new AppError('Server authentication configuration is missing.', 500));
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
     const currentUser = await User.findById(decoded.id);
 
     if (!currentUser) {
@@ -41,7 +42,8 @@ export const optionalProtect = async (req, res, next) => {
       return next();
     }
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'super_secret_cross_border_fx_jwt_key_2026');
+    if (!process.env.JWT_SECRET) return next();
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
     const currentUser = await User.findById(decoded.id);
 
     if (currentUser && (decoded.ver ?? 0) === (currentUser.authVersion ?? 0)) {

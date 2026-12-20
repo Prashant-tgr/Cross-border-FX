@@ -1,0 +1,226 @@
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { ArrowRight, Check, X } from 'lucide-react';
+import { SiteHeader } from '@/components/SiteHeader';
+import { SiteFooter } from '@/components/SiteFooter';
+import { API_BASE_URL } from '@/lib/api';
+import { PRICING } from '@/config/pricing';
+
+const COMPARISON = [
+  { feature: 'Dynamic route evaluation', starter: true, growth: true, business: true, enterprise: true, note: 'Platform capability; tier access is not currently enforced.' },
+  { feature: 'Commercial supplier profiles', starter: true, growth: true, business: true, enterprise: true, note: 'Platform capability; tier access is not currently enforced.' },
+  { feature: 'Transfer/cost audit records', starter: true, growth: true, business: true, enterprise: true, note: 'Platform capability; tier access is not currently enforced.' },
+  { feature: 'Usage limits', starter: 'Not configured', growth: 'Not configured', business: 'Not configured', enterprise: 'Custom' },
+  { feature: 'Admin controls', starter: false, growth: false, business: false, enterprise: false, note: 'Restricted to administrator role, independent of subscription plan.' },
+] as const;
+
+export default function PricingPage() {
+  const router = useRouter();
+  const [checkingPlan, setCheckingPlan] = useState<string | null>(null);
+  const [checkoutError, setCheckoutError] = useState('');
+
+  useEffect(() => {
+    if (document.querySelector('script[data-cfx-razorpay]')) return;
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.async = true;
+    script.dataset.cfxRazorpay = 'true';
+    document.body.appendChild(script);
+  }, []);
+
+  const selectPlan = async (planId: string) => {
+    setCheckoutError('');
+    if (planId === 'enterprise') {
+      router.push('/contact');
+      return;
+    }
+    if (planId === 'starter') {
+      router.push('/app');
+      return;
+    }
+
+    const token = localStorage.getItem('token');
+    if (!token) {
+      router.push('/app');
+      return;
+    }
+
+    setCheckingPlan(planId);
+    try {
+      const createResponse = await fetch(`${API_BASE_URL}/payments/razorpay/subscription/create`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ planId }),
+      });
+      const checkout = await createResponse.json();
+      if (!createResponse.ok) throw new Error(checkout.message || 'Unable to start checkout.');
+      if (checkout.provider === 'razorpay') {
+        const RazorpayCheckout = (window as unknown as { Razorpay?: new (options: unknown) => { open: () => void } }).Razorpay;
+        if (!RazorpayCheckout) throw new Error('Razorpay Checkout has not loaded. Please try again.');
+        const checkoutInstance = new RazorpayCheckout({
+          key: checkout.keyId,
+          subscription_id: checkout.subscriptionId,
+          name: 'Cross-Border FX',
+          description: `${planId === 'growth' ? 'Growth' : 'Business'} monthly subscription`,
+          handler: async (response: { razorpay_payment_id: string; razorpay_subscription_id: string; razorpay_signature: string }) => {
+            try {
+              const verifyResponse = await fetch(`${API_BASE_URL}/payments/razorpay/verify`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                body: JSON.stringify({
+                  razorpay_payment_id: response.razorpay_payment_id,
+                  razorpay_subscription_id: response.razorpay_subscription_id,
+                  razorpay_signature: response.razorpay_signature,
+                }),
+              });
+              const verification = await verifyResponse.json();
+              if (!verifyResponse.ok) throw new Error(verification.message || 'Unable to verify subscription.');
+              router.push('/billing');
+            } catch (verificationError) {
+              setCheckoutError(verificationError instanceof Error ? verificationError.message : 'Unable to verify subscription.');
+            }
+          },
+        });
+        checkoutInstance.open();
+        return;
+      }
+      if (!checkout.simulated) {
+        throw new Error('Checkout is not available until the live/test payment provider setup is completed.');
+      }
+      const verifyResponse = await fetch(`${API_BASE_URL}/payments/razorpay/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ paymentId: checkout.paymentId, subscriptionId: checkout.subscriptionId, signature: checkout.checkoutSignature, outcome: 'success' }),
+      });
+      const verification = await verifyResponse.json();
+      if (!verifyResponse.ok) throw new Error(verification.message || 'Unable to complete simulated checkout.');
+      router.push('/billing');
+    } catch (error) {
+      setCheckoutError(error instanceof Error ? error.message : 'Unable to start checkout.');
+    } finally {
+      setCheckingPlan(null);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+      <SiteHeader />
+      <main className="flex-1">
+        <section className="border-b border-slate-800/80 px-4 py-16 sm:py-20">
+          <div className="mx-auto max-w-6xl text-center">
+            <p className="text-xs font-semibold uppercase tracking-[0.24em] text-emerald-400">Plans & pricing</p>
+            <h1 className="mt-5 text-3xl font-bold tracking-tight text-white sm:text-5xl">Compare payment routes with a plan built for your treasury workflow</h1>
+            <p className="mx-auto mt-5 max-w-3xl text-sm leading-7 text-slate-300 sm:text-base">
+              Monthly launch pricing in USD. The application’s platform capabilities are listed below; plan-specific feature entitlements and usage limits are not yet configured or enforced.
+            </p>
+            <p className="mt-3 text-xs text-slate-500">Annual billing is unavailable until annual prices are configured.</p>
+          </div>
+        </section>
+
+        {checkoutError && (
+          <div className="mx-auto mt-8 max-w-6xl px-4">
+            <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-300">{checkoutError}</p>
+          </div>
+        )}
+
+        <section className="mx-auto grid max-w-6xl gap-5 px-4 py-14 sm:grid-cols-2 lg:grid-cols-4" aria-label="Pricing plans">
+          {PRICING.plans.map((plan) => {
+            const standardPrice = plan.standardPrice ?? 0;
+            const launchPrice = plan.price ?? 0;
+            const discount = standardPrice && launchPrice ? Math.round((1 - launchPrice / standardPrice) * 100) : 0;
+            return (
+              <article key={plan.id} className={`relative flex min-h-[410px] flex-col rounded-2xl border p-6 ${plan.recommended ? 'border-emerald-400 bg-emerald-500/[0.08] shadow-[0_0_0_1px_rgba(52,211,153,.15)]' : 'border-slate-800 bg-slate-900/70'}`}>
+                {plan.recommended && (
+                  <span className="absolute right-4 top-4 rounded-full bg-emerald-400 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-950">Recommended</span>
+                )}
+                <h2 className="pr-28 text-xl font-semibold text-white">{plan.name}</h2>
+                {plan.price === null ? (
+                  <div className="mt-8">
+                    <p className="text-3xl font-bold text-white">Custom</p>
+                    <p className="mt-2 text-sm text-slate-400">Pricing based on requirements</p>
+                  </div>
+                ) : (
+                  <div className="mt-8 min-h-[88px]">
+                    {standardPrice > launchPrice && (
+                      <p className="text-sm text-slate-500">Standard <span className="line-through">${standardPrice}/mo</span></p>
+                    )}
+                    <p><span className="text-4xl font-bold text-white">${launchPrice}</span>{launchPrice > 0 && <span className="text-sm text-slate-400">/month</span>}</p>
+                    {discount > 0 && <p className="mt-2 text-xs font-semibold text-emerald-300">{discount}% launch discount</p>}
+                    {launchPrice === 0 && <p className="mt-2 text-xs text-slate-400">Free</p>}
+                  </div>
+                )}
+                <ul className="mt-5 flex-1 space-y-3">
+                  {plan.features.map((feature) => (
+                    <li key={feature} className="flex gap-2 text-sm text-slate-300"><Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />{feature}</li>
+                  ))}
+                </ul>
+                <button
+                  type="button"
+                  onClick={() => void selectPlan(plan.id)}
+                  disabled={checkingPlan !== null}
+                  className={`mt-7 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${plan.recommended ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400' : 'border border-slate-700 bg-slate-900 text-white hover:bg-slate-800'}`}
+                >
+                  {checkingPlan === plan.id ? 'Preparing…' : plan.id === 'enterprise' ? 'Contact sales' : plan.id === 'starter' ? 'Start free' : 'Choose plan'}
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </article>
+            );
+          })}
+        </section>
+
+        <section className="border-y border-slate-800/80 bg-slate-900/25 px-4 py-16">
+          <div className="mx-auto max-w-6xl">
+            <h2 className="text-2xl font-bold text-white sm:text-3xl">Plan and platform comparison</h2>
+            <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-400">Availability reflects implemented application capabilities, not unconfigured subscription entitlements.</p>
+            <div className="mt-8 overflow-x-auto rounded-2xl border border-slate-800">
+              <table className="w-full min-w-[760px] border-collapse text-left text-sm">
+                <thead className="bg-slate-900 text-white">
+                  <tr>{['Capability', 'Starter', 'Growth', 'Business', 'Enterprise'].map((heading) => <th key={heading} className="px-4 py-4 font-semibold">{heading}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {COMPARISON.map((row) => (
+                    <tr key={row.feature} className="border-t border-slate-800 bg-slate-950/70">
+                      <th className="px-4 py-4 font-medium text-slate-200">{row.feature}<p className="mt-1 max-w-xs text-xs font-normal text-slate-500">{'note' in row ? row.note : ''}</p></th>
+                      {(['starter', 'growth', 'business', 'enterprise'] as const).map((planId) => (
+                        <td key={planId} className="px-4 py-4 text-slate-300">
+                          {typeof row[planId] === 'boolean' ? (row[planId] ? <Check className="h-4 w-4 text-emerald-400" aria-label="Available" /> : <X className="h-4 w-4 text-slate-600" aria-label="Not included" />) : row[planId]}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section className="mx-auto max-w-6xl px-4 py-16">
+          <h2 className="text-2xl font-bold text-white">Frequently asked questions</h2>
+          <div className="mt-8 grid gap-4 md:grid-cols-2">
+            {[
+              ['Is annual billing available?', 'No. Annual prices and billing configuration are not currently defined, so the page only presents monthly billing.'],
+              ['Are plan features enforced by subscription tier?', 'No. Tier-specific entitlements and usage limits are not currently configured or enforced in the application.'],
+              ['Can I start checkout without signing in?', 'No. Sign in or create an account first so billing can be associated with your account.'],
+              ['Does the application execute bank transfers?', 'No. Cross-Border FX provides routing analysis and audit workflows; regulated settlement remains with external providers or banking partners.'],
+            ].map(([question, answer]) => (
+              <details key={question} className="rounded-xl border border-slate-800 bg-slate-900/50 p-5">
+                <summary className="cursor-pointer font-semibold text-white">{question}</summary>
+                <p className="mt-3 text-sm leading-6 text-slate-400">{answer}</p>
+              </details>
+            ))}
+          </div>
+        </section>
+
+        <section className="border-t border-slate-800 px-4 py-14">
+          <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 rounded-2xl border border-emerald-500/20 bg-emerald-500/[0.06] p-7 sm:flex-row sm:items-center">
+            <div><h2 className="text-2xl font-bold text-white">Ready to evaluate your next payment route?</h2><p className="mt-2 text-sm text-slate-300">Sign in to continue, or contact us for Enterprise requirements.</p></div>
+            <button type="button" onClick={() => router.push('/app')} className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 text-sm font-semibold text-slate-950 hover:bg-emerald-400">Open workspace <ArrowRight className="h-4 w-4" /></button>
+          </div>
+        </section>
+      </main>
+      <SiteFooter />
+    </div>
+  );
+}

@@ -27,6 +27,18 @@ services:
         sync: false
       - key: RESEND_FROM
         value: "Cross-Border FX <no-reply@crossboundary.online>"
+      - key: PAYMENT_PROVIDER
+        value: mock
+      - key: RAZORPAY_MODE
+        value: test
+      - key: RAZORPAY_LIVE_PAYMENTS_ENABLED
+        value: "false"
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
 
   # Frontend Next.js Client
   - type: web

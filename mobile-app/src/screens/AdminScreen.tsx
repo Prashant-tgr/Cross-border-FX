@@ -17,7 +17,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
-import { fetchAdminOverview, fetchAdminUsers, updateAdminUserPlan } from '../lib/api';
+import { fetchAdminOverview, fetchAdminUsers, updateAdminUserPlan, fetchPaymentAdminOverview, retryPaymentActivation } from '../lib/api';
 import type { AdminOverview, AdminUser } from '../types/fx';
 import { StatCard } from '../components/StatCard';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '../constants/theme';
@@ -71,6 +71,7 @@ export default function AdminScreen() {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [paymentData, setPaymentData] = useState<any>(null);
 
   // Role gate — load data only if admin
   useEffect(() => {
@@ -78,8 +79,8 @@ export default function AdminScreen() {
       setLoading(false);
       return;
     }
-    Promise.all([fetchAdminOverview(), fetchAdminUsers()])
-      .then(([ov, us]) => { setOverview(ov); setUsers(us); })
+    Promise.all([fetchAdminOverview(), fetchAdminUsers(), fetchPaymentAdminOverview()])
+      .then(([ov, us, payments]) => { setOverview(ov); setUsers(us); setPaymentData(payments); })
       .catch((err: Error) => setError(err.message))
       .finally(() => setLoading(false));
   }, [user]);
@@ -138,6 +139,32 @@ export default function AdminScreen() {
         <Text style={styles.adminTitle}>Platform Control</Text>
         <Text style={styles.adminSub}>Signed in as {user?.name} · {user?.email}</Text>
       </View>
+
+      {paymentData && (
+        <View style={styles.paymentAdminCard}>
+          <Text style={styles.sectionTitle}>Payment Operations</Text>
+          <Text style={styles.healthLabel}>Subscriptions: {paymentData.subscriptions?.length || 0} · Payments: {paymentData.payments?.length || 0}</Text>
+          <Text style={styles.healthLabel}>Webhook failures: {paymentData.webhookFailures?.length || 0} · Support tickets: {paymentData.supportTickets?.length || 0}</Text>
+          {paymentData.activationFailures?.map((subscription: any) => (
+            <View key={subscription._id} style={styles.healthRow}>
+              <Text style={styles.healthLabel}>{subscription.planId} · {subscription.status}</Text>
+              <Pressable
+                onPress={async () => {
+                  try {
+                    await retryPaymentActivation(subscription._id);
+                    setPaymentData(await fetchPaymentAdminOverview());
+                  } catch (retryError) {
+                    Alert.alert('Error', retryError instanceof Error ? retryError.message : 'Retry failed');
+                  }
+                }}
+                style={styles.toggleBtn}
+              >
+                <Text style={{ color: Colors.emerald, fontSize: FontSize.xs }}>Retry activation</Text>
+              </Pressable>
+            </View>
+          ))}
+        </View>
+      )}
 
       {/* Platform Overview */}
       {overview && (
@@ -263,6 +290,14 @@ const styles = StyleSheet.create({
   gridRow: { flexDirection: 'row', gap: Spacing.sm },
 
   healthCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: Radius.xl,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: Spacing.md,
+    marginBottom: Spacing.md,
+  },
+  paymentAdminCard: {
     backgroundColor: Colors.surface,
     borderRadius: Radius.xl,
     borderWidth: 1,

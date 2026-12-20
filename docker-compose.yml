@@ -41,6 +41,9 @@ services:
       RESEND_API_KEY: ${RESEND_API_KEY:?Set RESEND_API_KEY in the environment}
       RESEND_FROM: ${RESEND_FROM:?Set RESEND_FROM in the environment}
       CORS_ORIGIN: "http://localhost:3000,http://client:3000"
+      PAYMENT_PROVIDER: mock
+      RAZORPAY_MODE: test
+      RAZORPAY_LIVE_PAYMENTS_ENABLED: "false"
     depends_on:
       mongo:
         condition: service_healthy

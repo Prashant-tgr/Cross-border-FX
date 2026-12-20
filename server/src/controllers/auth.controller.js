@@ -37,12 +37,14 @@ const getEmailVerificationSecret = () => {
 const hashEmailVerificationOtp = (email, otp) =>
   createHmac('sha256', getEmailVerificationSecret()).update(`${email}:${otp}`).digest('hex');
 
-const signToken = (user) =>
-  jwt.sign(
+const signToken = (user) => {
+  if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET is not configured.');
+  return jwt.sign(
     { id: user._id, ver: user.authVersion ?? 0 },
-    process.env.JWT_SECRET || 'super_secret_cross_border_fx_jwt_key_2026',
+    process.env.JWT_SECRET,
     { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
   );
+};
 
 const createAuthResponse = (user) => ({
   token: signToken(user),

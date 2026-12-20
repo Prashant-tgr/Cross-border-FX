@@ -29,8 +29,10 @@ import AdminScreen from './src/screens/AdminScreen';
 import LoginScreen from './src/screens/LoginScreen';
 import WelcomeScreen from './src/screens/WelcomeScreen';
 import CfxLogo from './src/components/CfxLogo';
+import PricingScreen from './src/screens/PricingScreen';
+import BillingScreen from './src/screens/BillingScreen';
 
-type TabType = 'router' | 'spreads' | 'suppliers' | 'analytics' | 'admin';
+type TabType = 'router' | 'spreads' | 'suppliers' | 'analytics' | 'pricing' | 'billing' | 'admin';
 
 interface TabConfig {
   id: TabType;
@@ -65,6 +67,18 @@ const BASE_TABS: TabConfig[] = [
     iconActive: 'stats-chart',
     iconInactive: 'stats-chart-outline',
   },
+  {
+    id: 'pricing',
+    label: 'Pricing',
+    iconActive: 'pricetags',
+    iconInactive: 'pricetags-outline',
+  },
+  {
+    id: 'billing',
+    label: 'Billing',
+    iconActive: 'card',
+    iconInactive: 'card-outline',
+  },
 ];
 
 const ADMIN_TAB: TabConfig = {
@@ -77,11 +91,12 @@ const ADMIN_TAB: TabConfig = {
 
 interface MainAppProps {
   onRequireLogin: () => void;
+  initialTab?: TabType;
 }
 
-function MainApp({ onRequireLogin }: MainAppProps) {
+function MainApp({ onRequireLogin, initialTab = 'router' }: MainAppProps) {
   const { user, isAuthenticated, logout } = useAuth();
-  const [activeTab, setActiveTab] = useState<TabType>('router');
+  const [activeTab, setActiveTab] = useState<TabType>(initialTab);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
 
   // Tabs list: Admin tab is STRICTLY CONDITIONAL based on user role
@@ -207,6 +222,13 @@ function MainApp({ onRequireLogin }: MainAppProps) {
         {activeTab === 'spreads' && <SpreadsScreen />}
         {activeTab === 'suppliers' && <SuppliersScreen />}
         {activeTab === 'analytics' && <AnalyticsScreen />}
+        {activeTab === 'pricing' && (
+          <PricingScreen
+            onPlanSelected={() => setActiveTab('billing')}
+            onRequireLogin={() => onRequireLogin()}
+          />
+        )}
+        {activeTab === 'billing' && <BillingScreen />}
         {activeTab === 'admin' && <AdminScreen />}
       </View>
 
@@ -253,6 +275,7 @@ function RootNavigator() {
   const { isAuthenticated, isLoading } = useAuth();
   const [isGuestMode, setIsGuestMode] = useState(false);
   const [hasStartedOnboarding, setHasStartedOnboarding] = useState(false);
+  const [showPricingAfterLogin, setShowPricingAfterLogin] = useState(false);
 
   // 1. Session restoration loader
   if (isLoading) {
@@ -284,7 +307,10 @@ function RootNavigator() {
       <SafeAreaView style={styles.authSafeArea}>
         <StatusBar style="light" />
         <LoginScreen
-          onSuccess={() => setIsGuestMode(false)}
+          onSuccess={() => {
+            setShowPricingAfterLogin(true);
+            setIsGuestMode(false);
+          }}
           onClose={() => setHasStartedOnboarding(false)}
           onContinueAsGuest={() => setIsGuestMode(true)}
         />
@@ -293,7 +319,12 @@ function RootNavigator() {
   }
 
   // 3. User is signed in (or previewing as guest) -> Render Main Dashboard
-  return <MainApp onRequireLogin={() => setIsGuestMode(false)} />;
+  return (
+    <MainApp
+      initialTab={showPricingAfterLogin ? 'pricing' : 'router'}
+      onRequireLogin={() => setIsGuestMode(false)}
+    />
+  );
 }
 
 function LaunchSplash({ children }: { children: React.ReactNode }) {

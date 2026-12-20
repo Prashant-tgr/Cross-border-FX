@@ -21,8 +21,8 @@ import type {
 } from '../types/fx';
 
 // ── Config ────────────────────────────────────────────────────────
-const API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_URL ?? 'https://api.crossboundary.online/api';
+export const API_BASE_URL =
+  process.env.EXPO_PUBLIC_API_URL ?? 'https://api.crossborderfx.cv/api';
 
 // ── Helpers ───────────────────────────────────────────────────────
 async function authHeader(): Promise<Record<string, string>> {
@@ -570,6 +570,54 @@ export async function fetchAdminOverview(): Promise<AdminOverview> {
   const json = await res.json();
   if (!res.ok) throw new Error(json.message || 'Access Denied: Requires Administrator Privileges.');
   return json.data;
+}
+
+export async function fetchPaymentAdminOverview(): Promise<any> {
+  const response = await fetch(`${API_BASE_URL}/payments/admin/overview`, { headers: await authHeader() });
+  const json = await response.json();
+  if (!response.ok) throw new Error(json.message || 'Unable to load payment administration.');
+  return json;
+}
+
+export async function retryPaymentActivation(subscriptionId: string): Promise<any> {
+  const response = await fetch(`${API_BASE_URL}/payments/admin/subscriptions/${subscriptionId}/activate/retry`, {
+    method: 'POST',
+    headers: await authHeader(),
+  });
+  const json = await response.json();
+  if (!response.ok) throw new Error(json.message || 'Unable to retry activation.');
+  return json;
+}
+
+export async function createSubscription(planId: string): Promise<any> {
+  const response = await fetch(`${API_BASE_URL}/payments/razorpay/subscription/create`, {
+    method: 'POST',
+    headers: await authJson(),
+    body: JSON.stringify({ planId }),
+  });
+  const json = await response.json();
+  if (!response.ok) throw new Error(json.message || 'Unable to start checkout.');
+  return json;
+}
+
+export async function verifyPayment(paymentId: string, subscriptionId: string, signature: string): Promise<any> {
+  const response = await fetch(`${API_BASE_URL}/payments/razorpay/verify`, {
+    method: 'POST',
+    headers: await authJson(),
+    body: JSON.stringify({ paymentId, subscriptionId, signature }),
+  });
+  const json = await response.json();
+  if (!response.ok) throw new Error(json.message || 'Unable to verify checkout.');
+  return json;
+}
+
+export async function fetchSubscriptionStatus(): Promise<any> {
+  const response = await fetch(`${API_BASE_URL}/payments/subscription/status`, {
+    headers: await authJson(),
+  });
+  const json = await response.json();
+  if (!response.ok) throw new Error(json.message || 'Unable to load subscription status.');
+  return json.subscription ?? null;
 }
 
 export async function fetchAdminUsers(): Promise<AdminUser[]> {

@@ -1,19 +1,20 @@
+import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import compression from 'compression';
 import rateLimit from 'express-rate-limit';
-import dotenv from 'dotenv';
 import mongoose from 'mongoose';
+import { pathToFileURL } from 'url';
 import { connectDB } from './config/db.js';
 import apiRoutes from './routes/index.js';
 import { errorHandler } from './middleware/error.js';
 import { User } from './models/User.js';
 import { RateFeed } from './models/RateFeed.js';
 import { DEFAULT_CORRIDORS, generateRailQuotes } from './services/fxAggregator.service.js';
-
-dotenv.config();
+import { razorpayWebhook } from './controllers/payments.controller.js';
+import { validatePaymentConfig } from './config/payments.js';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -42,6 +43,12 @@ const validateProductionConfig = () => {
   if (process.env.PASSWORD_RESET_SECRET.length < 32) {
     throw new Error('PASSWORD_RESET_SECRET must be at least 32 characters in production.');
   }
+  for (const key of ['PAYMENT_PROVIDER', 'RAZORPAY_MODE', 'RAZORPAY_LIVE_PAYMENTS_ENABLED']) {
+    if (!process.env[key]?.trim()) {
+      throw new Error(`Missing required production environment variable: ${key}`);
+    }
+  }
+  validatePaymentConfig();
 };
 
 // 1. Trust Reverse Proxy (Required for AWS ALB, Nginx, Cloudflare, Render, Railway, Heroku)
@@ -97,7 +104,14 @@ const authLimiter = rateLimit({
 app.use('/api/', globalLimiter);
 app.use('/api/auth/', authLimiter);
 
-// 6. Body Parsing
+// 6. Webhooks require the exact raw body and must be registered before JSON parsing.
+app.post(
+  '/api/payments/razorpay/webhook',
+  express.raw({ type: 'application/json', limit: '1mb' }),
+  razorpayWebhook,
+);
+
+// 7. Body Parsing
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
@@ -263,4 +277,8 @@ const handleShutdown = async (signal) => {
 process.on('SIGTERM', () => handleShutdown('SIGTERM'));
 process.on('SIGINT', () => handleShutdown('SIGINT'));
 
-startServer();
+export { app };
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  startServer();
+}

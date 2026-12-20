@@ -9,7 +9,7 @@ import {
   UpdateRailPayload,
 } from '@/types/fx';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
 
 // Fallback demo data to ensure uninterrupted instant UI preview
 export const MOCK_CORRIDORS: RateFeedCorridor[] = [
@@ -770,7 +770,6 @@ export async function fetchAdminUsers(): Promise<AdminUser[]> {
   if (!token) {
     throw new Error('Authentication required: Admin token missing.');
   }
-
   const res = await fetch(`${API_BASE_URL}/admin/users`, {
     headers: { Authorization: `Bearer ${token}` },
   });
@@ -780,6 +779,27 @@ export async function fetchAdminUsers(): Promise<AdminUser[]> {
     throw new Error(json.message || 'Access Denied: Requires Administrator Privileges.');
   }
   return json.data;
+}
+
+export async function fetchPaymentAdminOverview(): Promise<any> {
+  const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+  if (!token) throw new Error('Authentication required: Admin token missing.');
+  const res = await fetch(`${API_BASE_URL}/payments/admin/overview`, { headers: { Authorization: `Bearer ${token}` } });
+  const json = await res.json();
+  if (!res.ok) throw new Error(json.message || 'Unable to load payment administration.');
+  return json;
+}
+
+export async function retryPaymentActivation(subscriptionId: string): Promise<any> {
+  const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+  if (!token) throw new Error('Authentication required: Admin token missing.');
+  const res = await fetch(`${API_BASE_URL}/payments/admin/subscriptions/${subscriptionId}/activate/retry`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const json = await res.json();
+  if (!res.ok) throw new Error(json.message || 'Unable to retry activation.');
+  return json;
 }
 
 export async function updateAdminUserPlan(

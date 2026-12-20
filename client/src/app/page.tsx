@@ -17,6 +17,7 @@ import {
 import { SiteHeader } from '@/components/SiteHeader';
 import { SiteFooter } from '@/components/SiteFooter';
 import { JsonLd } from '@/components/JsonLd';
+import { PromoVideoPlayer } from '@/components/PromoVideoPlayer';
 import {
   buildMetadata,
   softwareApplicationSchema,
@@ -116,17 +117,9 @@ export default function HomePage() {
 
               <div className="lg:col-span-5">
                 <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 shadow-2xl">
-                  <Image
-                    src="/images/fx-routing-architecture.svg"
-                    alt="Cross-Border FX multi-rail routing workflow diagram showing corporate invoice input, dynamic spread evaluation across fintech, local clearing, and SWIFT rails, and 120-second quote lock audit."
-                    width={960}
-                    height={460}
-                    priority
-                    className="w-full h-auto rounded-xl"
-                  />
+                  <PromoVideoPlayer />
                   <p className="mt-3 text-xs text-slate-400 leading-relaxed">
-                    Multi-rail decision engine comparing effective FX rates, basis-point spreads, and estimated settlement
-                    windows prior to remittance recording.
+                    Product overview of Cross-Border FX multi-rail routing, spread evaluation, and treasury workflow.
                   </p>
                 </div>
               </div>
