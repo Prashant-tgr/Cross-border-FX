@@ -14,6 +14,37 @@ export interface RailOption {
   isActive: boolean;
 }
 
+export type SubscriptionPlanId = 'starter' | 'growth' | 'business' | 'enterprise';
+
+export interface PlanEntitlements {
+  plan: SubscriptionPlanId;
+  paidAccess: boolean;
+  enterpriseAssigned: boolean;
+  dashboardTier: 'basic' | 'advanced' | 'full';
+  maxCorridors: number | null;
+  allowedCorridors: string[] | null;
+  spreadMonitoringLevel: 'basic' | 'extended' | 'advanced';
+  allowedStrategies: string[];
+  customRoutingRules: boolean;
+  quoteLocking: boolean;
+  quoteLockSeconds: number;
+  analyticsHistoryDays: number;
+  reportingTier: 'basic' | 'exportable' | 'advanced';
+  exportReports: boolean;
+  advancedReporting: boolean;
+  maxTeamMembers: number;
+  apiAccessLevel: 'none' | 'limited' | 'full';
+  webhookIntegrations: boolean;
+  supportTier: 'standard' | 'priority';
+  features: string[];
+}
+
+export interface CustomRoutingRules {
+  preferredRailType?: 'ALL' | 'SWIFT' | 'LOCAL_RAILS' | 'FINTECH_PARTNER';
+  maxEstimatedHours?: number;
+  minReliabilityScore?: number;
+}
+
 export interface RateFeedCorridor {
   corridor: string;
   sourceCurrency: string;
@@ -21,6 +52,12 @@ export interface RateFeedCorridor {
   midMarketRate: number;
   rails: RailOption[];
   lastUpdated: string;
+  spreadAnalytics?: {
+    minSpreadBps: number;
+    maxSpreadBps: number;
+    spreadRangeBps: number;
+    bestRailName: string | null;
+  };
 }
 
 export interface EvaluatedRoute {
@@ -68,6 +105,10 @@ export interface RoutingQuoteResponse {
     appliedFee: number;
   };
   expiresInSeconds: number;
+  quoteLockEnabled?: boolean;
+  customRulesApplied?: boolean;
+  customRuleFallback?: boolean;
+  entitlements?: PlanEntitlements;
   routes: EvaluatedRoute[];
 }
 
@@ -131,6 +172,16 @@ export interface AnalyticsSummary {
     LOCAL_RAILS: number;
     FINTECH_PARTNER: number;
   };
+  historyWindowDays?: number;
+  reportingTier?: 'basic' | 'exportable' | 'advanced';
+  exportReports?: boolean;
+  advancedReporting?: boolean;
+  advancedMetrics?: {
+    averageSpreadBps: number;
+    averageDeliveryHours: number;
+    corridorBreakdown: Record<string, { count: number; volumeUSD: number; savingsUSD: number }>;
+  } | null;
+  entitlements?: PlanEntitlements;
 }
 
 export interface AdminUser {

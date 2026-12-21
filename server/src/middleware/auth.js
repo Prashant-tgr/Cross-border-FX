@@ -13,17 +13,21 @@ export const requireCookieCsrfProtection = (req, res, next) => {
   return next(new AppError('Cookie-authenticated request failed CSRF validation.', 403));
 };
 
+const extractAuthToken = (req) => {
+  if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
+    return req.headers.authorization.split(' ')[1];
+  }
+  const cookieHeader = req.headers.cookie || '';
+  const match = cookieHeader
+    .split(';')
+    .map((item) => item.trim())
+    .find((item) => item.startsWith('cfx_web_session='));
+  return match ? decodeURIComponent(match.slice(match.indexOf('=') + 1)) : null;
+};
+
 export const protect = async (req, res, next) => {
   try {
-    let token;
-    if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
-      token = req.headers.authorization.split(' ')[1];
-    }
-    if (!token) {
-      const cookieHeader = req.headers.cookie || '';
-      const match = cookieHeader.split(';').map((item) => item.trim()).find((item) => item.startsWith('cfx_web_session='));
-      if (match) token = decodeURIComponent(match.slice(match.indexOf('=') + 1));
-    }
+    const token = extractAuthToken(req);
 
     if (!token) {
       return next(new AppError('You are not logged in. Please log in to get access.', 401));
@@ -49,10 +53,7 @@ export const protect = async (req, res, next) => {
 
 export const optionalProtect = async (req, res, next) => {
   try {
-    let token;
-    if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
-      token = req.headers.authorization.split(' ')[1];
-    }
+    const token = extractAuthToken(req);
 
     if (!token) {
       return next();

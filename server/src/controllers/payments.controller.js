@@ -6,10 +6,28 @@ import { WebhookEvent } from '../models/WebhookEvent.js';
 import { PaymentSupportTicket } from '../models/PaymentSupportTicket.js';
 import { PaymentAudit } from '../models/PaymentAudit.js';
 import { PaymentCallback } from '../models/PaymentCallback.js';
+import { User } from '../models/User.js';
 import { getPlan } from '../config/pricing.js';
 import { paymentConfig, validatePaymentConfig } from '../config/payments.js';
 import { AppError } from '../middleware/error.js';
-import { entitlementsForSubscription } from '../config/entitlements.js';
+import {
+  entitlementsForSubscription,
+  findEffectiveUserSubscription,
+} from '../config/entitlements.js';
+
+const syncUserPlanState = async (userId, { completedOnboarding = false, selectedPlan = null } = {}) => {
+  const effectiveSubscription = await findEffectiveUserSubscription(Subscription, userId);
+  const entitlements = entitlementsForSubscription(effectiveSubscription);
+  const update = {
+    selectedPlan: entitlements.paidAccess ? entitlements.plan : (selectedPlan || entitlements.plan),
+  };
+  if (completedOnboarding || entitlements.paidAccess) {
+    update.pricingOnboardingCompleted = true;
+    update.pricingOnboardingCompletedAt = new Date();
+  }
+  await User.updateOne({ _id: userId }, { $set: update });
+  return { subscription: effectiveSubscription, entitlements };
+};
 
 export const mockCheckoutSignature = (paymentId) => `mock_signature_${paymentId}`;
 
@@ -228,13 +246,16 @@ export const verifyPayment = async (req, res, next) => {
         subscription.currentPeriodEnd = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
       } else subscription.status = 'failed';
       await subscription.save();
+      const { entitlements } = await syncUserPlanState(req.user._id, {
+        completedOnboarding: outcome === 'success',
+      });
       try {
         await PaymentCallback.create({ key: callbackKey, provider: 'mock', paymentId, subscriptionId, userId: req.user._id });
       } catch (error) {
         if (error?.code !== 11000) throw error;
-        return res.json({ status: payment.status, simulated: true, subscriptionStatus: (await Subscription.findById(payment.subscriptionId))?.status, duplicate: true });
+        return res.json({ status: payment.status, simulated: true, subscriptionStatus: (await Subscription.findById(payment.subscriptionId))?.status, entitlements, duplicate: true });
       }
-      return res.json({ status: payment.status, simulated: true, subscriptionStatus: subscription.status });
+      return res.json({ status: payment.status, simulated: true, subscriptionStatus: subscription.status, entitlements });
     }
 
     const paymentId = req.body.razorpay_payment_id || req.body.paymentId;
@@ -297,31 +318,59 @@ export const verifyPayment = async (req, res, next) => {
       if (!subscription.currentPeriodEnd) subscription.currentPeriodEnd = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
       await subscription.save();
     }
+    const { entitlements } = await syncUserPlanState(req.user._id, { completedOnboarding: true });
     try {
       await PaymentCallback.create({ key: callbackKey, provider: 'razorpay', paymentId, subscriptionId, userId: req.user._id });
     } catch (error) {
       if (error?.code !== 11000) throw error;
-      return res.json({ status: 'verified', subscriptionStatus: subscription.status, duplicate: true });
+      return res.json({ status: 'verified', subscriptionStatus: subscription.status, entitlements, duplicate: true });
     }
-    res.json({ status: 'verified', subscriptionStatus: subscription.status });
+    res.json({ status: 'verified', subscriptionStatus: subscription.status, entitlements });
   } catch (error) {
     next(error);
   }
 };
 
-const entitlementsFor = (subscription) => {
-  if (!subscription) return { plan: 'starter', paidAccess: false, features: ['route_evaluation', 'suppliers', 'transfer_audit'] };
-  const notExpired = !subscription.currentPeriodEnd || subscription.currentPeriodEnd > new Date();
-  const cancellingWithAccess = subscription.status === 'cancelled' && notExpired;
-  const active = ['active', 'authenticated'].includes(subscription.status) || cancellingWithAccess;
-  if (!active) return { plan: 'starter', paidAccess: false, features: ['route_evaluation', 'suppliers', 'transfer_audit'] };
-  return { plan: subscription.planId, paidAccess: subscription.planId !== 'starter', features: ['route_evaluation', 'suppliers', 'transfer_audit'] };
-};
-
 export const subscriptionStatus = async (req, res, next) => {
   try {
-    const subscription = await Subscription.findOne({ userId: req.user._id }).sort({ createdAt: -1 });
-    res.json({ subscription: subscription || null, entitlements: entitlementsForSubscription(subscription) });
+    const [latestSubscription, effectiveSubscription] = await Promise.all([
+      Subscription.findOne({ userId: req.user._id }).sort({ createdAt: -1 }),
+      findEffectiveUserSubscription(Subscription, req.user._id),
+    ]);
+    const entitlements = entitlementsForSubscription(effectiveSubscription);
+    res.json({
+      subscription: latestSubscription || null,
+      activeSubscription: effectiveSubscription || null,
+      entitlements,
+      onboarding: {
+        completed: req.user.pricingOnboardingCompleted !== false || entitlements.paidAccess,
+        selectedPlan: entitlements.paidAccess ? entitlements.plan : req.user.selectedPlan || 'starter',
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const completeOnboarding = async (req, res, next) => {
+  try {
+    const choice = req.body?.choice === 'skip' ? 'skip' : req.body?.choice === 'starter' ? 'starter' : null;
+    if (!choice) {
+      throw new AppError('Onboarding choice must be either "starter" or "skip".', 400);
+    }
+
+    const { subscription, entitlements } = await syncUserPlanState(req.user._id, {
+      completedOnboarding: true,
+      selectedPlan: choice === 'starter' ? 'starter' : null,
+    });
+    res.status(200).json({
+      status: 'success',
+      choice,
+      pricingOnboardingCompleted: true,
+      selectedPlan: entitlements.plan,
+      entitlements,
+      subscription: subscription || null,
+    });
   } catch (error) {
     next(error);
   }
@@ -329,21 +378,24 @@ export const subscriptionStatus = async (req, res, next) => {
 
 export const cancelSubscription = async (req, res, next) => {
   try {
-    const subscription = await Subscription.findOne({ userId: req.user._id }).sort({ createdAt: -1 });
+    const subscription = await findEffectiveUserSubscription(Subscription, req.user._id);
     if (!subscription) throw new AppError('Subscription not found.', 404);
     if (subscription.provider === 'mock') {
       subscription.status = 'cancelled';
       subscription.cancelledAt = new Date();
       subscription.cancelAtCycleEnd = req.body.cancelAtCycleEnd !== false;
       await subscription.save();
-      return res.json({ subscription });
+      const { entitlements } = await syncUserPlanState(req.user._id);
+      return res.json({ subscription, entitlements });
     }
     const cancelAtCycleEnd = req.body.cancelAtCycleEnd !== false;
     await withProviderTimeout(() => razorpayClient().subscriptions.cancel(subscription.providerSubscriptionId, cancelAtCycleEnd));
+    subscription.status = 'cancelled';
     subscription.cancelAtCycleEnd = cancelAtCycleEnd;
     subscription.cancelledAt = new Date();
     await subscription.save();
-    res.json({ subscription });
+    const { entitlements } = await syncUserPlanState(req.user._id);
+    res.json({ subscription, entitlements });
   } catch (error) {
     next(error);
   }
@@ -420,7 +472,8 @@ export const reconcileSubscription = async (req, res, next) => {
         { $set: { invoiceId: invoice.id, invoiceUrl: invoice.short_url } },
       ).sort({ createdAt: -1 });
     }
-    res.json({ subscription, reconciledPayments: providerPayments.length });
+    const { entitlements } = await syncUserPlanState(req.user._id);
+    res.json({ subscription, entitlements, reconciledPayments: providerPayments.length });
   } catch (error) {
     next(error);
   }
@@ -433,6 +486,7 @@ export const retryActivation = async (req, res, next) => {
     subscription.status = 'active';
     subscription.activationPending = false;
     await subscription.save();
+    await syncUserPlanState(subscription.userId, { completedOnboarding: true });
     await PaymentAudit.create({ actorId: req.user._id, action: 'retry_subscription_activation', targetType: 'subscription', targetId: subscription._id.toString() });
     res.json({ subscription });
   } catch (error) {
@@ -468,11 +522,15 @@ export const createPaymentSupportTicket = async (req, res, next) => {
     const subject = String(req.body.subject || '').trim();
     const message = String(req.body.message || '').trim();
     if (!subject || !message) throw new AppError('Subject and message are required.', 400);
+    const activeSubscription = await findEffectiveUserSubscription(Subscription, req.user._id);
+    const entitlements = entitlementsForSubscription(activeSubscription);
+    const priority = entitlements.supportTier === 'priority' ? 'priority' : 'standard';
     const ticket = await PaymentSupportTicket.create({
       userId: req.user._id,
       reference: `CBF-${crypto.randomBytes(5).toString('hex').toUpperCase()}`,
       subject,
       message,
+      priority,
       paymentId: req.body.paymentId || undefined,
     });
     res.status(201).json({ ticket });
@@ -596,6 +654,7 @@ export const razorpayWebhook = async (req, res) => {
       if (entity?.current_end) subscription.currentPeriodEnd = new Date(entity.current_end * 1000);
       if (entity?.ended_at) subscription.cancelledAt = new Date(entity.ended_at * 1000);
       await subscription.save();
+      await syncUserPlanState(subscription.userId);
     }
 
     const paymentEntity = payload.payload?.payment?.entity;

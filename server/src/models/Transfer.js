@@ -42,7 +42,7 @@ const transferSchema = new mongoose.Schema(
     routingDecision: {
       strategy: {
         type: String,
-        enum: ['LOWEST_COST', 'FASTEST_DELIVERY', 'MAX_RELIABILITY', 'MANUAL'],
+        enum: ['LOWEST_COST', 'FASTEST_DELIVERY', 'MAX_RELIABILITY', 'BALANCED', 'MANUAL'],
         default: 'LOWEST_COST',
       },
       selectedRailId: {

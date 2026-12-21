@@ -7,6 +7,9 @@ import {
   AdminOverview,
   AdminUser,
   UpdateRailPayload,
+  PlanEntitlements,
+  SubscriptionPlanId,
+  CustomRoutingRules,
 } from '@/types/fx';
 
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
@@ -293,40 +296,81 @@ export const MOCK_ANALYTICS: AnalyticsSummary = {
 };
 
 // API Client Functions with smart fallback
-export async function fetchCorridors(): Promise<RateFeedCorridor[]> {
+export interface CorridorsMetaResponse {
+  corridors: RateFeedCorridor[];
+  meta?: {
+    entitlements?: PlanEntitlements;
+    totalSupportedCorridors?: number;
+    lockedCorridors?: Array<{ corridor: string; requiredPlan: SubscriptionPlanId }>;
+  };
+}
+
+export async function fetchCorridorsWithMeta(): Promise<CorridorsMetaResponse> {
   try {
-    const res = await fetch(`${API_BASE_URL}/rates/corridors`, { cache: 'no-store' });
+    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+    const res = await fetch(`${API_BASE_URL}/rates/corridors`, {
+      cache: 'no-store',
+      credentials: 'include',
+      headers: {
+        'X-Requested-With': 'XMLHttpRequest',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
     if (!res.ok) throw new Error('API fetch failed');
     const json = await res.json();
-    return json.data || MOCK_CORRIDORS;
+    return {
+      corridors: json.data || MOCK_CORRIDORS,
+      meta: json.meta,
+    };
   } catch {
-    return MOCK_CORRIDORS;
+    return { corridors: MOCK_CORRIDORS };
   }
+}
+
+export async function fetchCorridors(): Promise<RateFeedCorridor[]> {
+  const result = await fetchCorridorsWithMeta();
+  return result.corridors;
 }
 
 export async function fetchRoutingQuote(
   sourceCurrency: string,
   targetCurrency: string,
   amount: number,
-  strategy = 'LOWEST_COST'
+  strategy = 'LOWEST_COST',
+  customRules?: CustomRoutingRules | null
 ): Promise<RoutingQuoteResponse> {
+  const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+  let res: Response | null = null;
   try {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
-    const res = await fetch(`${API_BASE_URL}/routing/optimize`, {
+    res = await fetch(`${API_BASE_URL}/routing/optimize`, {
       method: 'POST',
+      credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: JSON.stringify({ sourceCurrency, targetCurrency, amount, strategy }),
+      body: JSON.stringify({
+        sourceCurrency,
+        targetCurrency,
+        amount,
+        strategy,
+        ...(customRules ? { customRules } : {}),
+      }),
     });
+  } catch {
+    res = null;
+  }
 
+  if (res) {
     if (res.ok) {
       const json = await res.json();
       return json.data;
     }
-  } catch {
-    // proceed to client simulation
+    if (res.status === 400 || res.status === 403) {
+      const errJson = await res.json().catch(() => ({}));
+      throw new Error(errJson.message || 'Your current plan does not permit this routing option.');
+    }
   }
 
   // Client Simulation fallback
@@ -459,7 +503,11 @@ export async function fetchSuppliers(): Promise<Supplier[]> {
   try {
     const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
     const res = await fetch(`${API_BASE_URL}/suppliers`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      credentials: 'include',
+      headers: {
+        'X-Requested-With': 'XMLHttpRequest',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
     });
     if (res.ok) {
       const json = await res.json();
@@ -507,7 +555,11 @@ export async function fetchAnalytics(): Promise<AnalyticsSummary> {
   try {
     const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
     const res = await fetch(`${API_BASE_URL}/transfers/analytics`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      credentials: 'include',
+      headers: {
+        'X-Requested-With': 'XMLHttpRequest',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
     });
     if (res.ok) {
       const json = await res.json();
@@ -529,6 +581,17 @@ export interface AuthResponse {
     role: string;
     pricingPlan: string;
     basisPointSplitRate: number;
+    selectedPlan?: SubscriptionPlanId;
+    pricingOnboardingCompleted?: boolean;
+    entitlements?: PlanEntitlements;
+    subscription?: {
+      id: string;
+      planId: SubscriptionPlanId;
+      status: string;
+      provider?: string;
+      currentPeriodEnd?: string;
+      cancelAtCycleEnd?: boolean;
+    } | null;
   };
 }
 
@@ -663,15 +726,13 @@ export async function getMeApi(): Promise<AuthResponse['user'] | null> {
 
 export async function executeTransferApi(payload: any): Promise<any> {
   const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
-  if (!token) {
-    throw new Error('Authentication required to execute transfer');
-  }
-
   const res = await fetch(`${API_BASE_URL}/transfers`, {
     method: 'POST',
+    credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
+      'X-Requested-With': 'XMLHttpRequest',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: JSON.stringify(payload),
   });
@@ -681,6 +742,116 @@ export async function executeTransferApi(payload: any): Promise<any> {
     throw new Error(json.message || 'Transfer execution failed.');
   }
   return json.data;
+}
+
+export interface SubscriptionStatusResponse {
+  subscription: {
+    _id?: string;
+    planId: SubscriptionPlanId;
+    status: string;
+    provider?: string;
+    billingInterval?: string;
+    currentPeriodStart?: string;
+    currentPeriodEnd?: string;
+    cancelAtCycleEnd?: boolean;
+  } | null;
+  activeSubscription?: {
+    _id?: string;
+    planId: SubscriptionPlanId;
+    status: string;
+    currentPeriodEnd?: string;
+    cancelAtCycleEnd?: boolean;
+  } | null;
+  entitlements: PlanEntitlements;
+  onboarding?: {
+    completed: boolean;
+    selectedPlan: SubscriptionPlanId;
+  };
+}
+
+export async function fetchSubscriptionStatusApi(): Promise<SubscriptionStatusResponse> {
+  const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+  const res = await fetch(`${API_BASE_URL}/payments/subscription/status`, {
+    credentials: 'include',
+    headers: {
+      'X-Requested-With': 'XMLHttpRequest',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+  const json = await res.json();
+  if (!res.ok) {
+    throw new Error(json.message || 'Unable to load subscription status.');
+  }
+  return json;
+}
+
+export async function completePricingOnboardingApi(choice: 'starter' | 'skip'): Promise<{
+  pricingOnboardingCompleted: boolean;
+  selectedPlan: SubscriptionPlanId;
+  entitlements: PlanEntitlements;
+}> {
+  const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+  const res = await fetch(`${API_BASE_URL}/payments/onboarding/complete`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({ choice }),
+  });
+  const json = await res.json();
+  if (!res.ok) {
+    throw new Error(json.message || 'Unable to update onboarding status.');
+  }
+  return json;
+}
+
+export async function exportTransfersCsvApi(): Promise<void> {
+  const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+  const res = await fetch(`${API_BASE_URL}/transfers/export`, {
+    credentials: 'include',
+    headers: {
+      'X-Requested-With': 'XMLHttpRequest',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+  if (!res.ok) {
+    const errJson = await res.json().catch(() => ({}));
+    throw new Error(errJson.message || 'Unable to export CSV report.');
+  }
+  const csvText = await res.text();
+  if (typeof window !== 'undefined') {
+    const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `cross-border-fx-transfers-${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+}
+
+export async function createSupportTicketApi(payload: { subject: string; message: string }) {
+  const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+  const res = await fetch(`${API_BASE_URL}/payments/support`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(payload),
+  });
+  const json = await res.json();
+  if (!res.ok) {
+    throw new Error(json.message || 'Unable to submit support request.');
+  }
+  return json.ticket;
 }
 
 export const MOCK_ADMIN_OVERVIEW: AdminOverview = {

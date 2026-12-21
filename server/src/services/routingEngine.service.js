@@ -7,6 +7,9 @@ export const calculateRoutingQuotes = async ({
   strategy = 'LOWEST_COST',
   userPlan = 'basis_point_split',
   basisPointSplitRate = 20, // 20% of client savings
+  customRules = null,
+  quoteLocking = true,
+  quoteLockSeconds = 120,
 }) => {
   const feed = await getOrSeedCorridorRates(sourceCurrency, targetCurrency);
   const midMarket = feed.midMarketRate;
@@ -62,8 +65,38 @@ export const calculateRoutingQuotes = async ({
     };
   });
 
+  // Apply Business custom routing rules when enabled
+  let candidateRoutes = evaluatedRoutes;
+  let customRulesApplied = false;
+  let customRuleFallback = false;
+
+  if (customRules) {
+    const filtered = evaluatedRoutes.filter((rail) => {
+      if (
+        customRules.preferredRailType &&
+        customRules.preferredRailType !== 'ALL' &&
+        rail.railType !== customRules.preferredRailType
+      ) {
+        return false;
+      }
+      if (typeof customRules.maxEstimatedHours === 'number' && rail.estimatedHours > customRules.maxEstimatedHours) {
+        return false;
+      }
+      if (typeof customRules.minReliabilityScore === 'number' && rail.reliabilityScore < customRules.minReliabilityScore) {
+        return false;
+      }
+      return true;
+    });
+    customRulesApplied = true;
+    if (filtered.length > 0) {
+      candidateRoutes = filtered;
+    } else {
+      customRuleFallback = true;
+    }
+  }
+
   // Sorting logic based on strategy
-  let sortedRoutes = [...evaluatedRoutes];
+  let sortedRoutes = [...candidateRoutes];
   if (strategy === 'LOWEST_COST') {
     sortedRoutes.sort((a, b) => b.netLandingAmount - a.netLandingAmount);
   } else if (strategy === 'FASTEST_DELIVERY') {
@@ -116,7 +149,10 @@ export const calculateRoutingQuotes = async ({
       basisPointSplitRate,
       appliedFee: routesWithBadges[0]?.platformProfitSplit || 0,
     },
-    expiresInSeconds: 120, // 2-minute quote lock
+    quoteLockEnabled: Boolean(quoteLocking),
+    expiresInSeconds: quoteLocking ? Number(quoteLockSeconds || 120) : 0,
+    customRulesApplied,
+    customRuleFallback,
     routes: routesWithBadges,
   };
 };

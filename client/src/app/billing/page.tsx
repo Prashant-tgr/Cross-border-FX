@@ -6,6 +6,7 @@ import { API_BASE_URL } from '@/lib/api';
 import { PRICING } from '@/config/pricing';
 import { SiteHeader } from '@/components/SiteHeader';
 import { SiteFooter } from '@/components/SiteFooter';
+import { PlanEntitlements } from '@/types/fx';
 
 type Subscription = {
   planId: string;
@@ -38,6 +39,7 @@ const statusClasses: Record<string, string> = {
 
 export default function BillingPage() {
   const [subscription, setSubscription] = useState<Subscription>(null);
+  const [entitlements, setEntitlements] = useState<PlanEntitlements | null>(null);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -55,7 +57,9 @@ export default function BillingPage() {
     ])
       .then(async ([statusResponse, historyResponse]) => {
         if (!statusResponse.ok || !historyResponse.ok) throw new Error('Unable to load billing information.');
-        setSubscription((await statusResponse.json()).subscription);
+        const statusJson = await statusResponse.json();
+        setSubscription(statusJson.subscription);
+        setEntitlements(statusJson.entitlements || null);
         setPayments((await historyResponse.json()).payments || []);
       })
       .catch((loadError) => setError(loadError instanceof Error ? loadError.message : 'Unable to load billing information.'))
@@ -75,6 +79,7 @@ export default function BillingPage() {
       const result = await response.json();
       if (!response.ok) throw new Error(result.message || 'Unable to cancel subscription.');
       setSubscription(result.subscription);
+      if (result.entitlements) setEntitlements(result.entitlements);
     } catch (cancelError) {
       setError(cancelError instanceof Error ? cancelError.message : 'Unable to cancel subscription.');
     } finally {
@@ -116,7 +121,23 @@ export default function BillingPage() {
                       <div><dt className="text-slate-500">Billing interval</dt><dd className="mt-1 text-slate-200">{subscription.billingInterval || 'Not set'}</dd></div>
                       <div><dt className="text-slate-500">Renewal date</dt><dd className="mt-1 text-slate-200">{subscription.currentPeriodEnd ? new Date(subscription.currentPeriodEnd).toLocaleDateString() : 'Not available'}</dd></div>
                     </dl>
-                  ) : <p className="mt-4 text-sm text-slate-400">No subscription is associated with this account.</p>}
+                  ) : <p className="mt-4 text-sm text-slate-400">No subscription is associated with this account (Starter Free tier active).</p>}
+                  {entitlements && (
+                    <div className="mt-4 flex flex-wrap gap-2 text-xs text-slate-300">
+                      <span className="rounded-lg border border-slate-700 bg-slate-800/70 px-2.5 py-1">
+                        Effective Tier: <strong className="text-emerald-300 uppercase">{entitlements.plan}</strong>
+                      </span>
+                      <span className="rounded-lg border border-slate-700 bg-slate-800/70 px-2.5 py-1">
+                        Analytics: {entitlements.analyticsHistoryDays}d
+                      </span>
+                      <span className="rounded-lg border border-slate-700 bg-slate-800/70 px-2.5 py-1">
+                        CSV Export: {entitlements.exportReports ? 'Enabled' : 'Starter locked'}
+                      </span>
+                      <span className="rounded-lg border border-slate-700 bg-slate-800/70 px-2.5 py-1">
+                        Support: {entitlements.supportTier}
+                      </span>
+                    </div>
+                  )}
                 </div>
                 {subscription && subscription.status !== 'cancelled' && (
                   <button type="button" onClick={cancel} disabled={cancelling} className="h-fit rounded-lg border border-rose-500/40 px-4 py-2 text-sm text-rose-300 hover:bg-rose-500/10 disabled:opacity-60">

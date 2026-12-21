@@ -2,6 +2,8 @@ import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { User } from '../models/User.js';
+import { Subscription } from '../models/Subscription.js';
+import { entitlementsForSubscription, findEffectiveUserSubscription } from '../config/entitlements.js';
 import { AppError } from '../middleware/error.js';
 import {
   assertEmailDeliveryConfigured,
@@ -52,10 +54,14 @@ const setWebSessionCookie = (res, token) => {
   res.cookie('cfx_web_session', token, options);
 };
 
-const createAuthResponse = (user) => ({
-  token: signToken(user),
-  data: {
-    user: {
+const formatUserPayload = async (user) => {
+  const subscription = await findEffectiveUserSubscription(Subscription, user._id);
+  const entitlements = entitlementsForSubscription(subscription);
+  const selectedPlan = entitlements.paidAccess ? entitlements.plan : user.selectedPlan || 'starter';
+  const pricingOnboardingCompleted = entitlements.paidAccess ? true : user.pricingOnboardingCompleted !== false;
+
+  return {
+    userPayload: {
       id: user._id,
       name: user.name,
       email: user.email,
@@ -63,9 +69,34 @@ const createAuthResponse = (user) => ({
       role: user.role,
       pricingPlan: user.pricingPlan,
       basisPointSplitRate: user.basisPointSplitRate,
+      selectedPlan,
+      pricingOnboardingCompleted,
+      entitlements,
+      subscription: subscription
+        ? {
+            id: subscription._id,
+            planId: subscription.planId,
+            status: subscription.status,
+            provider: subscription.provider,
+            currentPeriodEnd: subscription.currentPeriodEnd,
+            cancelAtCycleEnd: subscription.cancelAtCycleEnd,
+          }
+        : null,
     },
-  },
-});
+    entitlements,
+    subscription,
+  };
+};
+
+const createAuthResponse = async (user) => {
+  const { userPayload } = await formatUserPayload(user);
+  return {
+    token: signToken(user),
+    data: {
+      user: userPayload,
+    },
+  };
+};
 
 export const register = async (req, res, next) => {
   try {
@@ -93,6 +124,8 @@ export const register = async (req, res, next) => {
       role: 'treasury_manager',
       pricingPlan: 'basis_point_split',
       basisPointSplitRate: 20,
+      selectedPlan: 'starter',
+      pricingOnboardingCompleted: false,
     });
 
     try {
@@ -174,7 +207,7 @@ export const verifyEmail = async (req, res, next) => {
     }
 
     const verifiedUser = await User.findById(user._id);
-    const authResponse = createAuthResponse(verifiedUser);
+    const authResponse = await createAuthResponse(verifiedUser);
     setWebSessionCookie(res, authResponse.token);
     return res.status(200).json({ status: 'success', ...authResponse });
   } catch (error) {
@@ -245,7 +278,7 @@ export const login = async (req, res, next) => {
       return next(new AppError('Please verify your email before signing in.', 403));
     }
 
-    const authResponse = createAuthResponse(user);
+    const authResponse = await createAuthResponse(user);
     setWebSessionCookie(res, authResponse.token);
     res.status(200).json({ status: 'success', ...authResponse });
   } catch (error) {
@@ -358,10 +391,11 @@ export const resetPassword = async (req, res, next) => {
 
 export const getMe = async (req, res, next) => {
   try {
+    const { userPayload } = await formatUserPayload(req.user);
     res.status(200).json({
       status: 'success',
       data: {
-        user: req.user,
+        user: userPayload,
       },
     });
   } catch (error) {

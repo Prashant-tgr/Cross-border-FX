@@ -32,9 +32,13 @@ import {
   PlusCircle,
   ToggleLeft,
   ToggleRight,
+  Download,
+  Ticket,
+  Crown,
 } from 'lucide-react';
 import {
   fetchCorridors,
+  fetchCorridorsWithMeta,
   fetchRoutingQuote,
   fetchSuppliers,
   createSupplierApi,
@@ -43,6 +47,9 @@ import {
   registerApi,
   getMeApi,
   executeTransferApi,
+  fetchSubscriptionStatusApi,
+  exportTransfersCsvApi,
+  createSupportTicketApi,
   fetchAdminOverview,
   fetchAdminUsers,
   updateAdminUserPlan,
@@ -63,20 +70,52 @@ import {
   EvaluatedRoute,
   AdminOverview,
   AdminUser,
+  PlanEntitlements,
+  SubscriptionPlanId,
+  CustomRoutingRules,
 } from '@/types/fx';
 import { trackGA4Event, trackGA4EventOnce } from '@/lib/analytics';
 import { PaymentAdminPanel } from '@/components/PaymentAdminPanel';
+import { PricingOnboardingOverlay } from '@/components/PricingOnboardingOverlay';
+
+const STARTER_DEFAULT_ENTITLEMENTS: PlanEntitlements = {
+  plan: 'starter',
+  paidAccess: false,
+  enterpriseAssigned: false,
+  dashboardTier: 'basic',
+  maxCorridors: 3,
+  allowedCorridors: ['USD-EUR', 'USD-GBP', 'USD-INR'],
+  spreadMonitoringLevel: 'basic',
+  allowedStrategies: ['LOWEST_COST'],
+  customRoutingRules: false,
+  quoteLocking: false,
+  quoteLockSeconds: 0,
+  analyticsHistoryDays: 7,
+  reportingTier: 'basic',
+  exportReports: false,
+  advancedReporting: false,
+  maxTeamMembers: 1,
+  apiAccessLevel: 'none',
+  webhookIntegrations: false,
+  supportTier: 'standard',
+  features: ['route_evaluation', 'suppliers', 'transfer_audit'],
+};
 
 const RESEND_CODE_COOLDOWN_SECONDS = 60;
 
 export default function DashboardPage() {
   const [activeTab, setActiveTab] = useState<'router' | 'spreads' | 'suppliers' | 'analytics' | 'admin'>('router');
   const [corridors, setCorridors] = useState<RateFeedCorridor[]>([]);
+  const [lockedCorridors, setLockedCorridors] = useState<Array<{ corridor: string; requiredPlan: SubscriptionPlanId }>>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [analytics, setAnalytics] = useState<AnalyticsSummary | null>(null);
 
   // User & Auth States
   const [currentUser, setCurrentUser] = useState<AuthResponse['user'] | null>(null);
+  const [planEntitlements, setPlanEntitlements] = useState<PlanEntitlements>(STARTER_DEFAULT_ENTITLEMENTS);
+  const [isPricingOverlayOpen, setIsPricingOverlayOpen] = useState(false);
+  const [isFirstTimeOnboarding, setIsFirstTimeOnboarding] = useState(false);
+  const [planBanner, setPlanBanner] = useState<{ text: string; isError?: boolean } | null>(null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
@@ -116,6 +155,16 @@ export default function DashboardPage() {
   const [quoteCountdown, setQuoteCountdown] = useState<number>(120);
   const [isFetchingQuote, setIsFetchingQuote] = useState(false);
   const [quoteRefreshNotice, setQuoteRefreshNotice] = useState<string | null>(null);
+  const [quoteErrorNotice, setQuoteErrorNotice] = useState<string | null>(null);
+  const [useCustomRules, setUseCustomRules] = useState(false);
+  const [customPreferredRail, setCustomPreferredRail] = useState<'ALL' | 'SWIFT' | 'LOCAL_RAILS' | 'FINTECH_PARTNER'>('ALL');
+  const [customMaxHours, setCustomMaxHours] = useState<number>(24);
+  const [customMinReliability, setCustomMinReliability] = useState<number>(99.0);
+  const [isExportingCsv, setIsExportingCsv] = useState(false);
+  const [supportSubject, setSupportSubject] = useState('');
+  const [supportMessage, setSupportMessage] = useState('');
+  const [supportSubmitting, setSupportSubmitting] = useState(false);
+  const [supportNotice, setSupportNotice] = useState<string | null>(null);
 
   // Add Supplier Modal States
   const [isAddSupplierModalOpen, setIsAddSupplierModalOpen] = useState(false);
@@ -192,33 +241,58 @@ export default function DashboardPage() {
     };
   }, [isProfileMenuOpen]);
 
+  const refreshWorkspaceData = async () => {
+    const [corridorResult, supplierData, analyticsData] = await Promise.all([
+      fetchCorridorsWithMeta(),
+      fetchSuppliers(),
+      fetchAnalytics(),
+    ]);
+    setCorridors(corridorResult.corridors);
+    setLockedCorridors(corridorResult.meta?.lockedCorridors || []);
+    if (corridorResult.meta?.entitlements) {
+      setPlanEntitlements(corridorResult.meta.entitlements);
+    }
+    setSuppliers(supplierData);
+    setAnalytics(analyticsData);
+    if (supplierData.length > 0 && !selectedSupplierId) {
+      setSelectedSupplierId(supplierData[0]._id);
+    }
+    if (corridorResult.corridors.length > 0) {
+      setSelectedAdminCorridor(corridorResult.corridors[0].corridor);
+      setAdminEditableRails(corridorResult.corridors[0].rails);
+    }
+  };
+
   // Load initial session and market data
   useEffect(() => {
     async function loadData() {
       const user = await getMeApi();
       if (user) {
         setCurrentUser(user);
+        if (user.entitlements) {
+          setPlanEntitlements(user.entitlements);
+        }
+        try {
+          const status = await fetchSubscriptionStatusApi();
+          if (status.entitlements) {
+            setPlanEntitlements(status.entitlements);
+          }
+          if (status.onboarding && !status.onboarding.completed && !status.entitlements?.paidAccess) {
+            setIsFirstTimeOnboarding(true);
+            setIsPricingOverlayOpen(true);
+          }
+        } catch {
+          if (user.pricingOnboardingCompleted === false && !user.entitlements?.paidAccess) {
+            setIsFirstTimeOnboarding(true);
+            setIsPricingOverlayOpen(true);
+          }
+        }
       }
 
-      const [corridorData, supplierData, analyticsData] = await Promise.all([
-        fetchCorridors(),
-        fetchSuppliers(),
-        fetchAnalytics(),
-      ]);
-      setCorridors(corridorData);
-      setSuppliers(supplierData);
-      setAnalytics(analyticsData);
-      if (supplierData.length > 0) {
-        setSelectedSupplierId(supplierData[0]._id);
-      }
-
-      // Initial admin corridor selection
-      if (corridorData.length > 0) {
-        setSelectedAdminCorridor(corridorData[0].corridor);
-        setAdminEditableRails(corridorData[0].rails);
-      }
+      await refreshWorkspaceData();
     }
     loadData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Sync admin editable rails when corridor changes
@@ -249,21 +323,56 @@ export default function DashboardPage() {
   useEffect(() => {
     let isCancelled = false;
     async function updateQuote() {
-      const q = await fetchRoutingQuote(sourceCurrency, targetCurrency, amount, strategy);
-      if (!isCancelled) {
-        setQuote(q);
-        if (q.routes && q.routes.length > 0) {
-          const recommended = q.routes.find((r) => r.isRecommended) || q.routes[0];
-          setSelectedRoute(recommended);
+      const activeCustomRules: CustomRoutingRules | null =
+        planEntitlements.customRoutingRules && useCustomRules
+          ? {
+              preferredRailType: customPreferredRail,
+              maxEstimatedHours: customMaxHours,
+              minReliabilityScore: customMinReliability,
+            }
+          : null;
+      try {
+        setQuoteErrorNotice(null);
+        const q = await fetchRoutingQuote(
+          sourceCurrency,
+          targetCurrency,
+          amount,
+          strategy,
+          activeCustomRules
+        );
+        if (!isCancelled) {
+          setQuote(q);
+          if (q.entitlements) {
+            setPlanEntitlements(q.entitlements);
+          }
+          if (q.routes && q.routes.length > 0) {
+            const recommended = q.routes.find((r) => r.isRecommended) || q.routes[0];
+            setSelectedRoute(recommended);
+          }
+          setQuoteCountdown(q.quoteLockEnabled ? q.expiresInSeconds || 120 : 0);
         }
-        setQuoteCountdown(120);
+      } catch (err: unknown) {
+        if (!isCancelled) {
+          setQuoteErrorNotice(err instanceof Error ? err.message : 'Unable to fetch routing quote for selected options.');
+        }
       }
     }
     updateQuote();
     return () => {
       isCancelled = true;
     };
-  }, [sourceCurrency, targetCurrency, amount, strategy]);
+  }, [
+    sourceCurrency,
+    targetCurrency,
+    amount,
+    strategy,
+    useCustomRules,
+    customPreferredRail,
+    customMaxHours,
+    customMinReliability,
+    planEntitlements.plan,
+    planEntitlements.customRoutingRules,
+  ]);
 
   // Quote countdown ticker
   useEffect(() => {
@@ -277,20 +386,34 @@ export default function DashboardPage() {
   const handleGetLiveQuotes = async () => {
     setIsFetchingQuote(true);
     setQuoteRefreshNotice(null);
+    setQuoteErrorNotice(null);
+    const activeCustomRules: CustomRoutingRules | null =
+      planEntitlements.customRoutingRules && useCustomRules
+        ? {
+            preferredRailType: customPreferredRail,
+            maxEstimatedHours: customMaxHours,
+            minReliabilityScore: customMinReliability,
+          }
+        : null;
     try {
-      const q = await fetchRoutingQuote(sourceCurrency, targetCurrency, amount, strategy);
+      const q = await fetchRoutingQuote(sourceCurrency, targetCurrency, amount, strategy, activeCustomRules);
       setQuote(q);
+      if (q.entitlements) {
+        setPlanEntitlements(q.entitlements);
+      }
       if (q.routes && q.routes.length > 0) {
         const recommended = q.routes.find((r) => r.isRecommended) || q.routes[0];
         setSelectedRoute(recommended);
       }
-      setQuoteCountdown(120);
+      setQuoteCountdown(q.quoteLockEnabled ? q.expiresInSeconds || 120 : 0);
       setQuoteRefreshNotice(
-        `Live rates refreshed & locked for ${sourceCurrency}-${targetCurrency} at ${new Date().toLocaleTimeString()}`
+        q.quoteLockEnabled
+          ? `Live rates refreshed & locked (${q.expiresInSeconds || 120}s) for ${sourceCurrency}-${targetCurrency} at ${new Date().toLocaleTimeString()}`
+          : `Live rates refreshed for ${sourceCurrency}-${targetCurrency} at ${new Date().toLocaleTimeString()}`
       );
       setTimeout(() => setQuoteRefreshNotice(null), 4000);
     } catch (err: any) {
-      console.error('Failed to refresh quote:', err);
+      setQuoteErrorNotice(err?.message || 'Unable to refresh quote with your current plan.');
     } finally {
       setIsFetchingQuote(false);
     }
@@ -399,17 +522,16 @@ export default function DashboardPage() {
           otp: emailVerificationOtp.trim(),
         });
         setCurrentUser(res.user);
+        if (res.user.entitlements) {
+          setPlanEntitlements(res.user.entitlements);
+        }
         setIsAuthModalOpen(false);
         setAuthNotice(null);
+        await refreshWorkspaceData();
 
-        window.location.assign('/pricing');
-        return;
-
-        const [supplierData, analyticsData] = await Promise.all([fetchSuppliers(), fetchAnalytics()]);
-        setSuppliers(supplierData);
-        setAnalytics(analyticsData);
-        if (supplierData.length > 0 && !selectedSupplierId) {
-          setSelectedSupplierId(supplierData[0]._id);
+        if (res.user.pricingOnboardingCompleted === false && !res.user.entitlements?.paidAccess) {
+          setIsFirstTimeOnboarding(true);
+          setIsPricingOverlayOpen(true);
         }
         return;
       }
@@ -442,17 +564,18 @@ export default function DashboardPage() {
       }
 
       setCurrentUser(res.user);
+      if (res.user.entitlements) {
+        setPlanEntitlements(res.user.entitlements);
+      }
       setIsAuthModalOpen(false);
       setAuthNotice(null);
-      window.location.assign('/pricing');
-      return;
+      await refreshWorkspaceData();
 
-      const [supplierData, analyticsData] = await Promise.all([fetchSuppliers(), fetchAnalytics()]);
-      setSuppliers(supplierData);
-      setAnalytics(analyticsData);
-      if (supplierData.length > 0 && !selectedSupplierId) {
-        setSelectedSupplierId(supplierData[0]._id);
+      if (res.user.pricingOnboardingCompleted === false && !res.user.entitlements?.paidAccess) {
+        setIsFirstTimeOnboarding(true);
+        setIsPricingOverlayOpen(true);
       }
+      return;
     } catch (err: any) {
       setAuthError(err.message || 'Authentication failed');
     } finally {
@@ -493,9 +616,85 @@ export default function DashboardPage() {
     }).catch(() => undefined);
     localStorage.removeItem('token');
     setCurrentUser(null);
+    setPlanEntitlements(STARTER_DEFAULT_ENTITLEMENTS);
+    setIsPricingOverlayOpen(false);
+    setIsFirstTimeOnboarding(false);
+    setPlanBanner(null);
+    setUseCustomRules(false);
+    setStrategy('LOWEST_COST');
     setIsProfileMenuOpen(false);
     if (activeTab === 'admin') {
       setActiveTab('router');
+    }
+    void refreshWorkspaceData();
+  };
+
+  const handleOpenPricing = () => {
+    if (!currentUser) {
+      setIsAuthModalOpen(true);
+      setAuthError('Sign in or create an account to choose or upgrade a plan.');
+      return;
+    }
+    setIsFirstTimeOnboarding(currentUser.pricingOnboardingCompleted === false && !planEntitlements.paidAccess);
+    setIsPricingOverlayOpen(true);
+  };
+
+  const handleExportCsv = async () => {
+    if (!currentUser) {
+      setIsAuthModalOpen(true);
+      setAuthError('Please sign in to export transfer reports.');
+      return;
+    }
+    if (!planEntitlements.exportReports) {
+      setPlanBanner({
+        text: 'CSV report export is included in Growth ($19/mo) and Business ($49/mo). Upgrade your plan to export audited transfers.',
+        isError: false,
+      });
+      return;
+    }
+    setIsExportingCsv(true);
+    try {
+      await exportTransfersCsvApi();
+      setExecutionSuccess(`Exported ${planEntitlements.analyticsHistoryDays}-day transfer audit CSV report.`);
+    } catch (err: unknown) {
+      setPlanBanner({
+        text: err instanceof Error ? err.message : 'Unable to export CSV report.',
+        isError: true,
+      });
+    } finally {
+      setIsExportingCsv(false);
+    }
+  };
+
+  const handleSubmitSupportTicket = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUser) {
+      setIsAuthModalOpen(true);
+      setAuthError('Please sign in to submit a treasury support request.');
+      return;
+    }
+    if (!supportSubject.trim() || !supportMessage.trim()) return;
+    setSupportSubmitting(true);
+    setSupportNotice(null);
+    try {
+      const ticket = await createSupportTicketApi({
+        subject: supportSubject.trim(),
+        message: supportMessage.trim(),
+      });
+      setSupportSubject('');
+      setSupportMessage('');
+      setSupportNotice(
+        `Ticket ${ticket.reference} submitted under ${
+          ticket.priority === 'priority' ? 'Priority Business Support' : 'Standard Support'
+        } queue.`
+      );
+    } catch (err: unknown) {
+      setPlanBanner({
+        text: err instanceof Error ? err.message : 'Unable to submit support ticket.',
+        isError: true,
+      });
+    } finally {
+      setSupportSubmitting(false);
     }
   };
 
@@ -659,7 +858,21 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          <div className="flex items-center space-x-2 sm:space-x-4 shrink-0">
+          <div className="flex items-center space-x-2 sm:space-x-3 shrink-0">
+            <button
+              type="button"
+              onClick={handleOpenPricing}
+              className="min-h-11 inline-flex items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20 hover:border-emerald-400/60 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+            >
+              <Crown className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+              <span className="hidden md:inline">
+                {planEntitlements.paidAccess ? `Plan: ${planEntitlements.plan.toUpperCase()}` : 'Pricing / Upgrade'}
+              </span>
+              <span className="md:hidden">
+                {planEntitlements.paidAccess ? planEntitlements.plan.toUpperCase() : 'Plans'}
+              </span>
+            </button>
+
             <div className="hidden lg:flex items-center gap-2 bg-slate-800/80 border border-slate-700/60 rounded-lg px-3 py-1.5 text-xs">
               <span className="text-slate-400">Monetization:</span>
               <span className="text-cyan-400 font-semibold">$2,000/mo or 20 bps Profit Split</span>
@@ -698,15 +911,37 @@ export default function DashboardPage() {
                       {currentUser.companyName?.trim() && (
                         <p className="mt-2 text-xs text-slate-300">{currentUser.companyName}</p>
                       )}
+                      <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
+                        Active Tier: {planEntitlements.plan}
+                      </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={handleLogout}
-                      className="min-h-11 w-full flex items-center justify-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 text-sm font-medium text-rose-300 hover:bg-rose-500/20 transition"
-                    >
-                      <LogOut className="h-4 w-4" />
-                      Sign out
-                    </button>
+                    <div className="space-y-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsProfileMenuOpen(false);
+                          handleOpenPricing();
+                        }}
+                        className="min-h-10 w-full flex items-center justify-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20 transition"
+                      >
+                        <Ticket className="h-3.5 w-3.5" />
+                        Pricing &amp; Upgrade Plans
+                      </button>
+                      <Link
+                        href="/billing"
+                        className="min-h-10 w-full flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-800/80 px-3 text-xs font-medium text-slate-200 hover:bg-slate-800 transition"
+                      >
+                        Billing &amp; Invoices
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={handleLogout}
+                        className="min-h-11 w-full flex items-center justify-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 text-sm font-medium text-rose-300 hover:bg-rose-500/20 transition"
+                      >
+                        <LogOut className="h-4 w-4" />
+                        Sign out
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
@@ -808,6 +1043,43 @@ export default function DashboardPage() {
             </div>
           )}
 
+          {/* Plan & Checkout Status Banner */}
+          {planBanner && (
+            <div
+              role="status"
+              className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center gap-3 shadow-xl ${
+                planBanner.isError
+                  ? 'bg-rose-950/80 border-rose-500/50 text-rose-200'
+                  : 'bg-emerald-950/75 border-emerald-500/40 text-emerald-200'
+              }`}
+            >
+              <div className="flex items-start gap-2.5 flex-1">
+                {planBanner.isError ? (
+                  <AlertCircle className="h-5 w-5 text-rose-400 shrink-0 mt-0.5" />
+                ) : (
+                  <Ticket className="h-5 w-5 text-emerald-400 shrink-0 mt-0.5" />
+                )}
+                <p className="text-xs sm:text-sm leading-5">{planBanner.text}</p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleOpenPricing}
+                  className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition"
+                >
+                  Open Plans
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPlanBanner(null)}
+                  className="text-xs px-2 py-1 text-slate-300 hover:text-white transition"
+                >
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Banner Alert for Execution Errors */}
           {executionError && (
             <div className="p-4 rounded-xl bg-rose-950/80 border border-rose-500/50 ring-1 ring-rose-500/30 text-rose-300 flex items-start gap-3 shadow-xl animate-in fade-in transition duration-200">
@@ -837,7 +1109,9 @@ export default function DashboardPage() {
                     <h2 className="font-semibold text-white text-base">Transfer Parameters</h2>
                   </div>
                   <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">
-                    Quote Locks in {quoteCountdown}s
+                    {planEntitlements.quoteLocking
+                      ? `Quote Locks in ${quoteCountdown}s`
+                      : 'Quote Locking: Growth+'}
                   </span>
                 </div>
 
@@ -922,9 +1196,11 @@ export default function DashboardPage() {
                     >
                       <option value="EUR">EUR - Euro</option>
                       <option value="INR">INR - Indian Rupee</option>
-                      <option value="SGD">SGD - Singapore Dollar</option>
                       <option value="GBP">GBP - British Pound</option>
-                      <option value="BRL">BRL - Brazilian Real</option>
+                      <option value="SGD">SGD - Singapore Dollar {!planEntitlements.paidAccess ? '(Growth+)' : ''}</option>
+                      <option value="BRL">BRL - Brazilian Real {!planEntitlements.paidAccess ? '(Growth+)' : ''}</option>
+                      <option value="JPY">JPY - Japanese Yen {!planEntitlements.paidAccess ? '(Growth+)' : ''}</option>
+                      <option value="MXN">MXN - Mexican Peso {!planEntitlements.paidAccess ? '(Growth+)' : ''}</option>
                     </select>
                   </div>
                 </div>
@@ -976,21 +1252,38 @@ export default function DashboardPage() {
                     ].map((opt) => {
                       const Icon = opt.icon;
                       const isSel = strategy === opt.id;
+                      const isAllowed = planEntitlements.allowedStrategies.includes(opt.id);
                       return (
                         <button
                           key={opt.id}
-                          onClick={() => setStrategy(opt.id as typeof strategy)}
+                          onClick={() => {
+                            if (!isAllowed) {
+                              setPlanBanner({
+                                text: `${opt.label} routing requires Growth ($19/mo) or Business ($49/mo). Starter includes Lowest Cost routing.`,
+                                isError: false,
+                              });
+                              return;
+                            }
+                            setStrategy(opt.id as typeof strategy);
+                          }}
                           className={`p-2.5 rounded-xl border text-left flex flex-col justify-between transition ${
-                            isSel
+                            !isAllowed
+                              ? 'bg-slate-900/40 border-slate-800 text-slate-500 hover:border-amber-500/40'
+                              : isSel
                               ? 'bg-emerald-500/10 border-emerald-500 text-white shadow-sm shadow-emerald-500/10'
                               : 'bg-slate-800/60 border-slate-700/60 text-slate-400 hover:border-slate-600'
                           }`}
                         >
-                          <div className="flex items-center gap-1.5 font-medium text-xs">
-                            <Icon className={`h-3.5 w-3.5 ${isSel ? 'text-emerald-400' : 'text-slate-400'}`} />
-                            <span className={isSel ? 'text-emerald-300' : 'text-slate-300'}>{opt.label}</span>
+                          <div className="flex items-center justify-between gap-1 font-medium text-xs">
+                            <span className="flex items-center gap-1.5">
+                              <Icon className={`h-3.5 w-3.5 ${isSel && isAllowed ? 'text-emerald-400' : 'text-slate-400'}`} />
+                              <span className={isSel && isAllowed ? 'text-emerald-300' : 'text-slate-300'}>{opt.label}</span>
+                            </span>
+                            {!isAllowed && <Lock className="h-3 w-3 text-amber-400" aria-hidden="true" />}
                           </div>
-                          <span className="text-[10px] text-slate-500 mt-1">{opt.desc}</span>
+                          <span className="text-[10px] text-slate-500 mt-1">
+                            {isAllowed ? opt.desc : 'Growth+ plan'}
+                          </span>
                         </button>
                       );
                     })}
@@ -1007,6 +1300,94 @@ export default function DashboardPage() {
                     placeholder="e.g. INV-2026-904"
                   />
                 </div>
+
+                {/* Custom Routing Rules (Business Plan) */}
+                <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+                      <Sliders className="h-3.5 w-3.5 text-cyan-400" />
+                      Custom Routing Rules
+                    </span>
+                    {planEntitlements.customRoutingRules ? (
+                      <label className="inline-flex items-center gap-1.5 text-[11px] text-cyan-300 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={useCustomRules}
+                          onChange={(e) => setUseCustomRules(e.target.checked)}
+                          className="rounded border-slate-600 bg-slate-800 text-emerald-500 focus:ring-emerald-500"
+                        />
+                        Enable Rules
+                      </label>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleOpenPricing}
+                        className="text-[10px] font-semibold uppercase tracking-wider text-amber-300 hover:text-amber-200"
+                      >
+                        Business Plan
+                      </button>
+                    )}
+                  </div>
+                  {planEntitlements.customRoutingRules && useCustomRules ? (
+                    <div className="grid grid-cols-3 gap-2 pt-1 text-[11px]">
+                      <div>
+                        <label className="block text-slate-400 mb-1">Rail Type</label>
+                        <select
+                          value={customPreferredRail}
+                          onChange={(e) => setCustomPreferredRail(e.target.value as any)}
+                          className="w-full rounded-lg border border-slate-700 bg-slate-800 px-2 py-1.5 text-slate-200"
+                        >
+                          <option value="ALL">Any</option>
+                          <option value="FINTECH_PARTNER">Fintech</option>
+                          <option value="LOCAL_RAILS">Local</option>
+                          <option value="SWIFT">SWIFT</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">Max SLA (h)</label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={168}
+                          value={customMaxHours}
+                          onChange={(e) => setCustomMaxHours(Math.max(1, Number(e.target.value)))}
+                          className="w-full rounded-lg border border-slate-700 bg-slate-800 px-2 py-1.5 text-slate-200"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">Min Rel %</label>
+                        <input
+                          type="number"
+                          step="0.1"
+                          min={90}
+                          max={100}
+                          value={customMinReliability}
+                          onChange={(e) => setCustomMinReliability(Math.min(100, Number(e.target.value)))}
+                          className="w-full rounded-lg border border-slate-700 bg-slate-800 px-2 py-1.5 text-slate-200"
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-slate-400">
+                      {planEntitlements.customRoutingRules
+                        ? 'Filter rails by preferred type, maximum settlement SLA hours, and minimum reliability.'
+                        : 'Filter by rail type, max settlement SLA, and minimum reliability on Business ($49/mo).'}
+                    </p>
+                  )}
+                </div>
+
+                {quoteErrorNotice && (
+                  <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/35 text-amber-200 text-xs flex items-center justify-between gap-2">
+                    <span>{quoteErrorNotice}</span>
+                    <button
+                      type="button"
+                      onClick={handleOpenPricing}
+                      className="shrink-0 rounded-lg bg-amber-400 px-2.5 py-1 font-semibold text-slate-950 hover:bg-amber-300"
+                    >
+                      Upgrade
+                    </button>
+                  </div>
+                )}
 
                 <button
                   type="button"
@@ -1207,16 +1588,21 @@ export default function DashboardPage() {
         {/* TAB 2: MULTI-RAIL SPREAD MATRIX */}
         {activeTab === 'spreads' && (
           <div className="space-y-6">
-            <div className="flex justify-between items-center">
+            <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
               <div>
                 <h2 className="text-base font-semibold text-white">Live Multi-Rail Spread Matrix</h2>
                 <p className="text-xs text-slate-400">
-                  Real-time spread markup comparisons between SWIFT Correspondent Banking, Local Clearing, and Fintech Partners
+                  Real-time spread markup comparisons ({planEntitlements.spreadMonitoringLevel} monitoring • {corridors.length} active corridor{corridors.length === 1 ? '' : 's'})
                 </p>
               </div>
-              <div className="text-xs text-slate-400 flex items-center gap-1.5 bg-slate-900 px-3 py-1.5 rounded-lg border border-slate-800">
-                <Info className="h-4 w-4 text-cyan-400" />
-                1 Basis Point (bps) = 0.01%
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] uppercase tracking-wider font-semibold px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300">
+                  {planEntitlements.plan} tier
+                </span>
+                <div className="text-xs text-slate-400 flex items-center gap-1.5 bg-slate-900 px-3 py-1.5 rounded-lg border border-slate-800">
+                  <Info className="h-4 w-4 text-cyan-400" />
+                  1 Basis Point (bps) = 0.01%
+                </div>
               </div>
             </div>
 
@@ -1227,6 +1613,12 @@ export default function DashboardPage() {
                     <span className="font-bold text-sm text-white">{c.corridor}</span>
                     <span className="text-xs font-mono text-slate-400">Mid-Market: {c.midMarketRate}</span>
                   </div>
+                  {c.spreadAnalytics && (
+                    <div className="flex items-center justify-between rounded-xl bg-cyan-500/10 border border-cyan-500/25 px-3 py-2 text-[11px] text-cyan-200">
+                      <span>Best: {c.spreadAnalytics.minSpreadBps} bps</span>
+                      <span>Range: {c.spreadAnalytics.spreadRangeBps} bps delta</span>
+                    </div>
+                  )}
 
                   <div className="space-y-3">
                     {c.rails.map((rail) => (
@@ -1255,6 +1647,27 @@ export default function DashboardPage() {
                       </div>
                     ))}
                   </div>
+                </div>
+              ))}
+              {lockedCorridors.map((locked) => (
+                <div
+                  key={locked.corridor}
+                  className="bg-slate-900/50 border border-dashed border-slate-700 rounded-2xl p-5 flex flex-col justify-between gap-4"
+                >
+                  <div className="flex justify-between items-center">
+                    <span className="font-bold text-sm text-slate-300">{locked.corridor}</span>
+                    <Lock className="h-4 w-4 text-amber-400" aria-hidden="true" />
+                  </div>
+                  <p className="text-xs text-slate-400">
+                    Additional multi-rail FX spreads for {locked.corridor} are unlocked on Growth ($19/mo) and Business ($49/mo).
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleOpenPricing}
+                    className="w-full rounded-xl border border-emerald-500/35 bg-emerald-500/10 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20 transition"
+                  >
+                    Unlock Corridor
+                  </button>
                 </div>
               ))}
             </div>
@@ -1369,11 +1782,40 @@ export default function DashboardPage() {
         {/* TAB 4: SAVINGS & PROFIT SPLIT AUDIT */}
         {activeTab === 'analytics' && analytics && (
           <div className="space-y-6">
-            <div>
-              <h2 className="text-base font-semibold text-white">Treasury Savings & Profit Split Audit</h2>
-              <p className="text-xs text-slate-400">
-                Audited basis point savings realized against commercial bank SWIFT benchmarks
-              </p>
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold text-white">Treasury Savings & Profit Split Audit</h2>
+                <p className="text-xs text-slate-400">
+                  Audited basis point savings realized against commercial bank SWIFT benchmarks • Window: Last{' '}
+                  <span className="text-emerald-300 font-semibold">{analytics.historyWindowDays || planEntitlements.analyticsHistoryDays} days</span>{' '}
+                  ({planEntitlements.plan.toUpperCase()} tier)
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleExportCsv()}
+                  disabled={isExportingCsv}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+                    planEntitlements.exportReports
+                      ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
+                      : 'border border-slate-700 bg-slate-900 text-slate-300 hover:border-amber-500/40'
+                  }`}
+                >
+                  {planEntitlements.exportReports ? (
+                    <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <Lock className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
+                  )}
+                  {isExportingCsv
+                    ? 'Exporting…'
+                    : planEntitlements.exportReports
+                    ? planEntitlements.advancedReporting
+                      ? 'Export Advanced CSV'
+                      : 'Export CSV Report'
+                    : 'Export CSV (Growth+)'}
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
@@ -1447,6 +1889,111 @@ export default function DashboardPage() {
                   <p className="text-[11px] text-slate-400 mt-1">High-value specialized jurisdiction wires</p>
                 </div>
               </div>
+            </div>
+
+            {analytics.advancedMetrics && (
+              <div className="bg-slate-900 border border-cyan-500/30 rounded-2xl p-5 shadow-lg space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-cyan-200">Business Advanced Spread & SLA Analytics</h3>
+                  <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300">
+                    Business Tier
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div className="rounded-xl bg-slate-800/60 p-3 border border-slate-700/60">
+                    <span className="text-slate-400">Portfolio Avg FX Spread</span>
+                    <p className="text-lg font-mono font-bold text-white mt-0.5">
+                      {analytics.advancedMetrics.averageSpreadBps} bps
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-slate-800/60 p-3 border border-slate-700/60">
+                    <span className="text-slate-400">Avg Settlement SLA</span>
+                    <p className="text-lg font-mono font-bold text-white mt-0.5">
+                      {analytics.advancedMetrics.averageDeliveryHours} hrs
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Plan Allocation & Payment Support Desk */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-white">Workspace Entitlements Summary</h3>
+                  <button
+                    type="button"
+                    onClick={handleOpenPricing}
+                    className="text-xs font-semibold text-emerald-400 hover:text-emerald-300"
+                  >
+                    Compare Plans
+                  </button>
+                </div>
+                <dl className="grid grid-cols-2 gap-3 text-xs">
+                  <div className="rounded-xl bg-slate-800/50 p-3">
+                    <dt className="text-slate-400">Allocated Team Seats</dt>
+                    <dd className="font-semibold text-white mt-0.5">
+                      {planEntitlements.maxTeamMembers} account seat{planEntitlements.maxTeamMembers === 1 ? '' : 's'} • Coming soon
+                    </dd>
+                  </div>
+                  <div className="rounded-xl bg-slate-800/50 p-3">
+                    <dt className="text-slate-400">API / Webhook Tier</dt>
+                    <dd className="font-semibold text-white mt-0.5">
+                      {planEntitlements.apiAccessLevel === 'full'
+                        ? 'Full API + Webhooks — Coming soon'
+                        : planEntitlements.apiAccessLevel === 'limited'
+                        ? 'Limited API — Coming soon'
+                        : 'Not included'}
+                    </dd>
+                  </div>
+                </dl>
+                <p className="text-[11px] text-slate-500">
+                  Team seat provisioning, self-service API keys, and webhook management are not operational.
+                </p>
+              </div>
+
+              <form onSubmit={handleSubmitSupportTicket} className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-white">Treasury & Billing Support</h3>
+                  <span
+                    className={`text-[10px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded-full border ${
+                      planEntitlements.supportTier === 'priority'
+                        ? 'border-cyan-400/40 bg-cyan-500/15 text-cyan-300'
+                        : 'border-slate-700 bg-slate-800 text-slate-300'
+                    }`}
+                  >
+                    {planEntitlements.supportTier === 'priority' ? 'Priority Queue' : 'Standard Queue'}
+                  </span>
+                </div>
+                {supportNotice && (
+                  <p className="text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-lg px-3 py-2">
+                    {supportNotice}
+                  </p>
+                )}
+                <input
+                  type="text"
+                  required
+                  value={supportSubject}
+                  onChange={(e) => setSupportSubject(e.target.value)}
+                  placeholder="Subject (e.g. Corridor or invoice query)"
+                  className="w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+                <textarea
+                  rows={2}
+                  required
+                  value={supportMessage}
+                  onChange={(e) => setSupportMessage(e.target.value)}
+                  placeholder="Describe your request..."
+                  className="w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+                <button
+                  type="submit"
+                  disabled={supportSubmitting}
+                  className="rounded-xl bg-slate-800 border border-slate-700 hover:border-emerald-500/40 px-3.5 py-2 text-xs font-semibold text-white transition disabled:opacity-50"
+                >
+                  {supportSubmitting ? 'Submitting…' : 'Submit Support Request'}
+                </button>
+              </form>
             </div>
           </div>
         )}
@@ -2293,6 +2840,42 @@ export default function DashboardPage() {
           </div>
         </div>
       )}
+
+      <PricingOnboardingOverlay
+        open={isPricingOverlayOpen}
+        isFirstTimeOnboarding={isFirstTimeOnboarding}
+        currentPlan={planEntitlements.plan}
+        userName={currentUser?.name}
+        onClose={() => {
+          setIsPricingOverlayOpen(false);
+          setIsFirstTimeOnboarding(false);
+        }}
+        onPlanActivated={({ selectedPlan, entitlements, pricingOnboardingCompleted, message }) => {
+          setPlanEntitlements(entitlements);
+          setCurrentUser((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  selectedPlan,
+                  pricingOnboardingCompleted,
+                  entitlements,
+                }
+              : prev
+          );
+          setIsPricingOverlayOpen(false);
+          setIsFirstTimeOnboarding(false);
+          setPlanBanner({ text: message, isError: false });
+          void refreshWorkspaceData();
+        }}
+        onCheckoutCancelledOrFailed={({ message, isError }) => {
+          setIsPricingOverlayOpen(false);
+          setIsFirstTimeOnboarding(false);
+          setCurrentUser((prev) =>
+            prev ? { ...prev, pricingOnboardingCompleted: true } : prev
+          );
+          setPlanBanner({ text: message, isError });
+        }}
+      />
 
       {/* Footer */}
       <footer className="border-t border-slate-800/80 bg-slate-950 py-6 text-center text-xs text-slate-500">

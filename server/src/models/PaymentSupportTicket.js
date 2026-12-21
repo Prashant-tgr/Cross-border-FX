@@ -7,6 +7,7 @@ const paymentSupportTicketSchema = new mongoose.Schema(
     subject: { type: String, required: true, trim: true },
     message: { type: String, required: true, trim: true },
     paymentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Payment' },
+    priority: { type: String, enum: ['standard', 'priority'], default: 'standard', index: true },
     status: { type: String, enum: ['open', 'investigating', 'resolved'], default: 'open', index: true },
   },
   { timestamps: true }

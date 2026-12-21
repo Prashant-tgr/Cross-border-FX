@@ -5,15 +5,74 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, X } from 'lucide-react';
 import { SiteHeader } from '@/components/SiteHeader';
 import { SiteFooter } from '@/components/SiteFooter';
-import { API_BASE_URL } from '@/lib/api';
+import { API_BASE_URL, completePricingOnboardingApi } from '@/lib/api';
 import { PRICING } from '@/config/pricing';
 
 const COMPARISON = [
-  { feature: 'Dynamic route evaluation', starter: true, growth: true, business: true, enterprise: true, note: 'Platform capability; tier access is not currently enforced.' },
-  { feature: 'Commercial supplier profiles', starter: true, growth: true, business: true, enterprise: true, note: 'Platform capability; tier access is not currently enforced.' },
-  { feature: 'Transfer/cost audit records', starter: true, growth: true, business: true, enterprise: true, note: 'Platform capability; tier access is not currently enforced.' },
-  { feature: 'Usage limits', starter: 'Not configured', growth: 'Not configured', business: 'Not configured', enterprise: 'Custom' },
-  { feature: 'Admin controls', starter: false, growth: false, business: false, enterprise: false, note: 'Restricted to administrator role, independent of subscription plan.' },
+  {
+    feature: 'FX Dashboard & Spread Monitoring',
+    starter: 'Basic (3 corridors)',
+    growth: 'Extended (up to 10)',
+    business: 'Advanced spread analytics',
+    enterprise: 'Custom configuration',
+    note: 'Enforced in /api/rates/corridors and /api/rates/quote.',
+  },
+  {
+    feature: 'Currency Corridors',
+    starter: '3 core (USD-EUR, GBP, INR)',
+    growth: 'Up to 10 corridors',
+    business: 'All supported corridors',
+    enterprise: 'All + custom corridors',
+    note: 'Currently 8 live corridors configured in the routing engine.',
+  },
+  {
+    feature: 'Routing Strategies',
+    starter: 'Lowest Cost only',
+    growth: 'All 4 strategies',
+    business: 'All 4 + Custom Rules',
+    enterprise: 'Custom rules + SLA profiles',
+    note: 'Custom rail type, SLA cap, and reliability filters enforced on Business.',
+  },
+  {
+    feature: 'Quote Locking',
+    starter: false,
+    growth: '120-second lock',
+    business: '120-second lock',
+    enterprise: '120-second lock',
+    note: 'Returns expiresInSeconds=120 when entitled.',
+  },
+  {
+    feature: 'Historical Analytics Window',
+    starter: '7 days',
+    growth: '90 days',
+    business: '365 days (1 year)',
+    enterprise: '365 days+',
+    note: 'Enforced server-side on /api/transfers and /api/transfers/analytics.',
+  },
+  {
+    feature: 'Reporting & CSV Export',
+    starter: 'Basic on-screen view',
+    growth: 'Exportable CSV reports',
+    business: 'Advanced CSV (spread & benchmark cols)',
+    enterprise: 'Custom export schemas',
+    note: 'CSV export endpoint /api/transfers/export enforces Growth+ access.',
+  },
+  {
+    feature: 'Support Queue Priority',
+    starter: 'Standard',
+    growth: 'Standard',
+    business: 'Priority queue',
+    enterprise: 'Priority dedicated desk',
+    note: 'Payment support tickets tagged by active subscription entitlement.',
+  },
+  {
+    feature: 'Team Seats & API/Webhooks',
+    starter: '1 account seat • No API',
+    growth: 'Up to 3 seats / limited API — Coming soon',
+    business: 'Up to 10 seats / full API & webhooks — Coming soon',
+    enterprise: 'Up to 25 seats / custom API — Coming soon',
+    note: 'No self-service seat, API-key, or webhook-management workflows are currently operational.',
+  },
 ] as const;
 
 export default function PricingPage() {
@@ -52,6 +111,14 @@ export default function PricingPage() {
       return;
     }
     if (planId === 'starter') {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+      if (token) {
+        try {
+          await completePricingOnboardingApi('starter');
+        } catch {
+          // Non-blocking if guest or unverified
+        }
+      }
       router.push('/app');
       return;
     }
@@ -105,7 +172,7 @@ export default function PricingPage() {
                 headers: { 'X-Requested-With': 'XMLHttpRequest', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
               });
               if (!statusResponse.ok) throw new Error('Payment was verified, but subscription status could not be refreshed.');
-              setCheckoutNotice('Payment verified by the backend and subscription status refreshed. Tier-specific entitlements are not currently configured or enforced.');
+              setCheckoutNotice('Payment verified by the backend and subscription entitlements activated.');
               submitting.current = false;
               setCheckingPlan(null);
               router.push('/billing');
@@ -154,7 +221,7 @@ export default function PricingPage() {
             <p className="text-xs font-semibold uppercase tracking-[0.24em] text-emerald-400">Plans & pricing</p>
             <h1 className="mt-5 text-3xl font-bold tracking-tight text-white sm:text-5xl">Compare payment routes with a plan built for your treasury workflow</h1>
             <p className="mx-auto mt-5 max-w-3xl text-sm leading-7 text-slate-300 sm:text-base">
-              Monthly launch pricing in USD. The application’s platform capabilities are listed below; plan-specific feature entitlements and usage limits are not yet configured or enforced.
+              Monthly launch pricing in USD. Plan entitlements—including corridor limits, routing strategies, custom rules, quote locks, analytics windows, and CSV exports—are enforced by the backend.
             </p>
             <p className="mt-3 text-xs text-slate-500">Annual billing is unavailable until annual prices are configured.</p>
           </div>
@@ -178,9 +245,9 @@ export default function PricingPage() {
             const discount = standardPrice && launchPrice ? Math.round((1 - launchPrice / standardPrice) * 100) : 0;
             return (
               <article key={plan.id} className={`relative flex min-h-[410px] flex-col rounded-2xl border p-6 ${plan.recommended ? 'border-emerald-400 bg-emerald-500/[0.08] shadow-[0_0_0_1px_rgba(52,211,153,.15)]' : 'border-slate-800 bg-slate-900/70'}`}>
-                {plan.recommended && (
-                  <span className="absolute right-4 top-4 rounded-full bg-emerald-400 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-950">Recommended</span>
-                )}
+                  {plan.badgeText || plan.recommended ? (
+                    <span className="rounded-full bg-emerald-400 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-950">{plan.badgeText || 'MOST POPULAR'}</span>
+                  ) : null}
                 <h2 className="pr-28 text-xl font-semibold text-white">{plan.name}</h2>
                 {plan.price === null ? (
                   <div className="mt-8">
@@ -201,6 +268,11 @@ export default function PricingPage() {
                   {plan.features.map((feature) => (
                     <li key={feature} className="flex gap-2 text-sm text-slate-300"><Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />{feature}</li>
                   ))}
+                  {plan.limitations && plan.limitations.length > 0 && (
+                    <li className="pt-2 text-xs text-slate-500 border-t border-slate-800">
+                      {plan.limitations.join(' • ')}
+                    </li>
+                  )}
                 </ul>
                 <button
                   type="button"
@@ -218,8 +290,8 @@ export default function PricingPage() {
 
         <section className="border-y border-slate-800/80 bg-slate-900/25 px-4 py-16">
           <div className="mx-auto max-w-6xl">
-            <h2 className="text-2xl font-bold text-white sm:text-3xl">Plan and platform comparison</h2>
-            <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-400">Availability reflects implemented application capabilities, not unconfigured subscription entitlements.</p>
+            <h2 className="text-2xl font-bold text-white sm:text-3xl">Plan entitlements comparison</h2>
+            <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-400">Runtime capabilities enforced across our API. Team seats, API keys, and webhook management are not yet operational.</p>
             <div className="mt-8 overflow-x-auto rounded-2xl border border-slate-800">
               <table className="w-full min-w-[760px] border-collapse text-left text-sm">
                 <thead className="bg-slate-900 text-white">
@@ -247,9 +319,9 @@ export default function PricingPage() {
           <div className="mt-8 grid gap-4 md:grid-cols-2">
             {[
               ['Is annual billing available?', 'No. Annual prices and billing configuration are not currently defined, so the page only presents monthly billing.'],
-              ['Are plan features enforced by subscription tier?', 'No. Tier-specific entitlements and usage limits are not currently configured or enforced in the application.'],
+              ['Are plan limits enforced by the backend?', 'Yes. Corridor limits, routing strategies, custom routing rules, 120s quote locks, 7d/90d/365d history windows, CSV exports, and priority support routing are enforced server-side.'],
               ['Can I start checkout without signing in?', 'No. Sign in or create an account first so billing can be associated with your account.'],
-              ['Does the application execute bank transfers?', 'No. Cross-Border FX provides routing analysis and audit workflows; regulated settlement remains with external providers or banking partners.'],
+              ['Are team invites and self-serve API keys active yet?', 'No. Team seat provisioning, self-service API keys, and webhook management are coming soon and are not currently operational.'],
             ].map(([question, answer]) => (
               <details key={question} className="rounded-xl border border-slate-800 bg-slate-900/50 p-5">
                 <summary className="cursor-pointer font-semibold text-white">{question}</summary>

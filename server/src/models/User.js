@@ -56,6 +56,19 @@ const userSchema = new mongoose.Schema(
       type: Number,
       default: 20, // 20 bps of savings achieved
     },
+    selectedPlan: {
+      type: String,
+      enum: ['starter', 'growth', 'business', 'enterprise'],
+      default: 'starter',
+    },
+    pricingOnboardingCompleted: {
+      type: Boolean,
+      default: true, // Preserves existing users; set false at registration for new users
+    },
+    pricingOnboardingCompletedAt: {
+      type: Date,
+      default: null,
+    },
     isActive: {
       type: Boolean,
       default: true,
