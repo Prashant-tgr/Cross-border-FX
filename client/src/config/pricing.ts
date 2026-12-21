@@ -90,9 +90,11 @@ export const PRICING: {
       features: [
         'All Business entitlements included',
         'Custom corridor and partner feed review',
-        '25 team member seat allocation',
+        'Up to 25 team seats — Coming soon',
         'Sales-led onboarding & compliance alignment',
+        'API and webhook management — Coming soon',
       ],
+      limitations: ['No operational seat, API-key, or webhook-management workflows'],
       ctaLabel: 'Contact sales',
     },
   ],

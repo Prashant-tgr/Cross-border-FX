@@ -34,7 +34,12 @@ interface PricingOnboardingOverlayProps {
   onCheckoutCancelledOrFailed: (payload: { message: string; isError: boolean }) => void;
 }
 
-const ONBOARDING_PLAN_IDS: Array<'starter' | 'growth' | 'business'> = ['starter', 'growth', 'business'];
+const ONBOARDING_PLAN_IDS: Array<'starter' | 'growth' | 'business' | 'enterprise'> = [
+  'starter',
+  'growth',
+  'business',
+  'enterprise',
+];
 
 export function PricingOnboardingOverlay({
   open,
@@ -92,8 +97,8 @@ export function PricingOnboardingOverlay({
 
   if (!open) return null;
 
-  const tickets = PRICING.plans.filter((plan): plan is (typeof PRICING.plans)[number] & { id: 'starter' | 'growth' | 'business' } =>
-    ONBOARDING_PLAN_IDS.includes(plan.id as 'starter' | 'growth' | 'business')
+  const tickets = PRICING.plans.filter((plan): plan is (typeof PRICING.plans)[number] & { id: 'starter' | 'growth' | 'business' | 'enterprise' } =>
+    ONBOARDING_PLAN_IDS.includes(plan.id as 'starter' | 'growth' | 'business' | 'enterprise')
   );
 
   const handleSkipOrDismiss = async () => {
@@ -298,7 +303,7 @@ export function PricingOnboardingOverlay({
         <div className="absolute right-1/4 bottom-12 h-72 w-72 rounded-full bg-cyan-500/10 blur-[120px]" />
       </div>
 
-      <div className="relative w-full max-w-6xl rounded-[28px] border border-white/15 bg-slate-950/55 p-4 sm:p-7 lg:p-8 shadow-[0_32px_100px_-20px_rgba(0,0,0,0.85),inset_0_1px_0_0_rgba(255,255,255,0.12)] backdrop-blur-2xl my-auto motion-safe:animate-in motion-safe:zoom-in-95 motion-safe:duration-300 motion-reduce:transition-none">
+      <div className="relative w-full max-w-7xl rounded-[28px] border border-white/15 bg-slate-950/55 p-4 sm:p-7 lg:p-8 shadow-[0_32px_100px_-20px_rgba(0,0,0,0.85),inset_0_1px_0_0_rgba(255,255,255,0.12)] backdrop-blur-2xl my-auto motion-safe:animate-in motion-safe:zoom-in-95 motion-safe:duration-300 motion-reduce:transition-none">
         {/* Top Bar */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between border-b border-white/10 pb-5">
           <div>
@@ -349,7 +354,7 @@ export function PricingOnboardingOverlay({
         )}
 
         {/* Three Floating Glass-Ticket Cards */}
-        <div className="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-3 lg:items-stretch">
+        <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4 lg:items-stretch">
           {tickets.map((plan, index) => {
             const isPopular = plan.id === 'growth';
             const isBusiness = plan.id === 'business';
@@ -451,13 +456,17 @@ export function PricingOnboardingOverlay({
                   disabled={
                     processingAction !== null ||
                     isCurrent ||
-                    (plan.id !== 'starter' && !razorpayReady)
+                    (plan.id !== 'starter' && plan.id !== 'enterprise' && !razorpayReady)
                   }
-                  onClick={() =>
-                    plan.id === 'starter'
-                      ? void handleChooseStarter()
-                      : void handleChoosePaidPlan(plan.id)
-                  }
+                  onClick={() => {
+                    if (plan.id === 'starter') {
+                      void handleChooseStarter();
+                    } else if (plan.id === 'enterprise') {
+                      window.location.assign('/contact');
+                    } else {
+                      void handleChoosePaidPlan(plan.id);
+                    }
+                  }}
                   className={`mt-6 min-h-11 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 disabled:cursor-not-allowed disabled:opacity-55 ${
                     isPopular
                       ? 'bg-emerald-400 text-slate-950 hover:bg-emerald-300 shadow-[0_8px_24px_-6px_rgba(52,211,153,0.45)]'

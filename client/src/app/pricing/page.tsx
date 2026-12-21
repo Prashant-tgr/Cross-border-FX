@@ -238,24 +238,41 @@ export default function PricingPage() {
           </div>
         )}
 
-        <section className="mx-auto grid max-w-6xl gap-5 px-4 py-14 sm:grid-cols-2 lg:grid-cols-4" aria-label="Pricing plans">
+        <section className="relative mx-auto grid max-w-7xl gap-5 px-4 py-14 sm:grid-cols-2 xl:grid-cols-4" aria-label="Pricing plans">
+          <div className="pointer-events-none absolute inset-x-0 top-8 h-64 overflow-hidden" aria-hidden="true">
+            <div className="absolute left-1/4 h-72 w-72 rounded-full bg-emerald-500/10 blur-[120px]" />
+            <div className="absolute right-1/4 h-72 w-72 rounded-full bg-cyan-500/10 blur-[120px]" />
+          </div>
           {PRICING.plans.map((plan) => {
             const standardPrice = plan.standardPrice ?? 0;
             const launchPrice = plan.price ?? 0;
             const discount = standardPrice && launchPrice ? Math.round((1 - launchPrice / standardPrice) * 100) : 0;
             return (
-              <article key={plan.id} className={`relative flex min-h-[410px] flex-col rounded-2xl border p-6 ${plan.recommended ? 'border-emerald-400 bg-emerald-500/[0.08] shadow-[0_0_0_1px_rgba(52,211,153,.15)]' : 'border-slate-800 bg-slate-900/70'}`}>
-                  {plan.badgeText || plan.recommended ? (
-                    <span className="rounded-full bg-emerald-400 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-950">{plan.badgeText || 'MOST POPULAR'}</span>
-                  ) : null}
-                <h2 className="pr-28 text-xl font-semibold text-white">{plan.name}</h2>
+              <article
+                key={plan.id}
+                className={`relative flex min-h-[410px] flex-col rounded-3xl border p-5 backdrop-blur-xl sm:p-6 ${
+                  plan.recommended
+                    ? 'border-emerald-400/45 bg-gradient-to-b from-emerald-500/[0.14] via-slate-900/65 to-slate-950/75 shadow-[0_24px_70px_-15px_rgba(16,185,129,0.28),inset_0_1px_0_0_rgba(255,255,255,0.2)]'
+                    : plan.id === 'business'
+                    ? 'border-cyan-400/30 bg-gradient-to-b from-cyan-500/[0.09] via-slate-900/60 to-slate-950/70 shadow-[0_20px_60px_-15px_rgba(6,182,212,0.18),inset_0_1px_0_0_rgba(255,255,255,0.16)]'
+                    : 'border-white/15 bg-gradient-to-b from-white/[0.06] via-slate-900/55 to-slate-950/70 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.7),inset_0_1px_0_0_rgba(255,255,255,0.14)]'
+                }`}
+              >
+                <div className="flex min-h-7 items-center justify-between gap-2">
+                  <h2 className="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-300">{plan.name}</h2>
+                  {(plan.badgeText || plan.recommended) && (
+                    <span className="rounded-full bg-emerald-400 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-950 shadow-[0_4px_16px_rgba(52,211,153,0.4)]">
+                      {plan.badgeText || 'MOST POPULAR'}
+                    </span>
+                  )}
+                </div>
                 {plan.price === null ? (
-                  <div className="mt-8">
+                  <div className="mt-4">
                     <p className="text-3xl font-bold text-white">Custom</p>
-                    <p className="mt-2 text-sm text-slate-400">Pricing based on requirements</p>
+                    <p className="mt-2 text-sm text-slate-400">{plan.tagline}</p>
                   </div>
                 ) : (
-                  <div className="mt-8 min-h-[88px]">
+                  <div className="mt-4 min-h-[88px]">
                     {standardPrice > launchPrice && (
                       <p className="text-sm text-slate-500">Standard <span className="line-through">${standardPrice}/mo</span></p>
                     )}
@@ -264,12 +281,13 @@ export default function PricingPage() {
                     {launchPrice === 0 && <p className="mt-2 text-xs text-slate-400">Free</p>}
                   </div>
                 )}
-                <ul className="mt-5 flex-1 space-y-3">
+                <div className="relative my-4 border-t border-dashed border-white/15" aria-hidden="true" />
+                <ul className="flex-1 space-y-2">
                   {plan.features.map((feature) => (
-                    <li key={feature} className="flex gap-2 text-sm text-slate-300"><Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />{feature}</li>
+                    <li key={feature} className="flex gap-2 text-xs leading-5 text-slate-200"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-300" />{feature}</li>
                   ))}
                   {plan.limitations && plan.limitations.length > 0 && (
-                    <li className="pt-2 text-xs text-slate-500 border-t border-slate-800">
+                    <li className="mt-2 border-t border-white/10 pt-2 text-[11px] text-slate-400">
                       {plan.limitations.join(' • ')}
                     </li>
                   )}
@@ -278,7 +296,13 @@ export default function PricingPage() {
                   type="button"
                   onClick={() => void selectPlan(plan.id)}
                   disabled={checkingPlan !== null || (!razorpayReady && plan.id !== 'starter' && plan.id !== 'enterprise')}
-                  className={`mt-7 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${plan.recommended ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400' : 'border border-slate-700 bg-slate-900 text-white hover:bg-slate-800'}`}
+                  className={`mt-6 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm ${
+                    plan.recommended
+                      ? 'bg-emerald-400 text-slate-950 shadow-[0_8px_24px_-6px_rgba(52,211,153,0.45)] hover:bg-emerald-300'
+                      : plan.id === 'business'
+                      ? 'border border-cyan-400/40 bg-cyan-400/15 text-cyan-100 hover:bg-cyan-400/25'
+                      : 'border border-white/20 bg-white/10 text-white hover:bg-white/15'
+                  }`}
                 >
                   {checkingPlan === plan.id ? 'Preparing…' : plan.id === 'enterprise' ? 'Contact sales' : plan.id === 'starter' ? 'Start free' : 'Choose plan'}
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
