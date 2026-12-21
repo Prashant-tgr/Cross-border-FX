@@ -22,7 +22,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
-import { fetchRoutingQuote, fetchSuppliers, executeTransferApi } from '../lib/api';
+import { fetchRoutingQuote, fetchSuppliers, executeTransferApi, fetchSubscriptionStatus } from '../lib/api';
 import type { RoutingQuoteResponse, EvaluatedRoute, Supplier } from '../types/fx';
 import { RouteCard } from '../components/RouteCard';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '../constants/theme';
@@ -31,6 +31,9 @@ type Strategy = 'LOWEST_COST' | 'FASTEST_DELIVERY' | 'MAX_RELIABILITY' | 'BALANC
 
 const CURRENCIES = ['USD', 'EUR', 'GBP', 'INR', 'JPY', 'AUD', 'CAD', 'SGD', 'HKD', 'AED'];
 const STRATEGIES: Strategy[] = ['LOWEST_COST', 'FASTEST_DELIVERY', 'MAX_RELIABILITY', 'BALANCED'];
+const SUPPORTED_CORRIDORS = [
+  'USD-EUR', 'USD-INR', 'USD-GBP', 'GBP-EUR', 'USD-SGD', 'EUR-BRL', 'USD-JPY', 'USD-MXN',
+];
 
 function StrategyLabel(s: Strategy) {
   const map: Record<Strategy, string> = {
@@ -60,6 +63,24 @@ export default function RouterScreen() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [quoteRefreshNotice, setQuoteRefreshNotice] = useState<string | null>(null);
   const [quoteCountdown, setQuoteCountdown] = useState<number>(120);
+  const [entitlements, setEntitlements] = useState<any>(null);
+
+  useEffect(() => {
+    fetchSubscriptionStatus()
+      .then((status) => setEntitlements(status.entitlements || null))
+      .catch(() => setEntitlements(null));
+  }, []);
+
+  const isCorridorAllowed = (corridor: string) => {
+    if (!entitlements) return false;
+    if (Array.isArray(entitlements.allowedCorridors)) return entitlements.allowedCorridors.includes(corridor);
+    if (typeof entitlements.maxCorridors === 'number') {
+      return SUPPORTED_CORRIDORS.slice(0, entitlements.maxCorridors).includes(corridor);
+    }
+    return true;
+  };
+
+  const availableStrategies = entitlements?.allowedStrategies || ['LOWEST_COST'];
 
   // Quote countdown ticker
   useEffect(() => {
@@ -94,6 +115,17 @@ export default function RouterScreen() {
   const getQuote = useCallback(async (isManual: boolean = false) => {
     const amt = parseFloat(amount);
     if (!amt || isNaN(amt) || amt <= 0) return;
+    const corridor = `${sourceCurrency}-${targetCurrency}`;
+    if (!isCorridorAllowed(corridor)) {
+      setErrorMsg(`Corridor ${corridor} is not included in the ${entitlements?.plan || 'starter'} plan.`);
+      setQuote(null);
+      return;
+    }
+    if (!availableStrategies.includes(strategy)) {
+      setErrorMsg(`Routing strategy ${strategy} is not included in the ${entitlements?.plan || 'starter'} plan.`);
+      setQuote(null);
+      return;
+    }
 
     setLoading(true);
     setSuccessMsg(null);
@@ -103,14 +135,17 @@ export default function RouterScreen() {
       setQuote(q);
       const recommended = q.routes.find((r) => r.isRecommended) ?? q.routes[0];
       if (recommended) setSelectedRoute(recommended);
-      setQuoteCountdown(120);
+      setQuoteCountdown(entitlements?.quoteLockSeconds || q.expiresInSeconds || 0);
       if (isManual) {
         setQuoteRefreshNotice(`Live rates locked at ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`);
       }
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to load routing quote.');
+      setQuote(null);
     } finally {
       setLoading(false);
     }
-  }, [sourceCurrency, targetCurrency, amount, strategy]);
+  }, [sourceCurrency, targetCurrency, amount, strategy, entitlements]);
 
   // Auto-fetch on currency/strategy change
   useEffect(() => {
@@ -238,7 +273,7 @@ export default function RouterScreen() {
           <Pressable
             style={styles.pickerBtn}
             onPress={() =>
-              openPicker('Strategy', STRATEGIES, (v) => setStrategy(v as Strategy))
+              openPicker('Strategy', STRATEGIES.filter((item) => availableStrategies.includes(item)), (v) => setStrategy(v as Strategy))
             }
           >
             <Text style={styles.pickerBtnText}>{StrategyLabel(strategy)}</Text>
@@ -281,7 +316,9 @@ export default function RouterScreen() {
           </View>
           <View style={styles.lockBadge}>
             <Ionicons name="time-outline" size={12} color={Colors.cyan} />
-            <Text style={styles.lockText}>Locks in {quoteCountdown}s</Text>
+            <Text style={styles.lockText}>
+              {entitlements?.quoteLocking ? `Locks in ${quoteCountdown}s` : 'Quote locking unavailable'}
+            </Text>
           </View>
         </View>
       )}

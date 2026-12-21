@@ -43,8 +43,6 @@ export default function BillingPage() {
   const [payments, setPayments] = useState<Payment[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [cancelling, setCancelling] = useState(false);
-
   useEffect(() => {
     const token = localStorage.getItem('token');
     if (!token) {
@@ -65,27 +63,6 @@ export default function BillingPage() {
       .catch((loadError) => setError(loadError instanceof Error ? loadError.message : 'Unable to load billing information.'))
       .finally(() => setLoading(false));
   }, []);
-
-  const cancel = async () => {
-    const token = localStorage.getItem('token');
-    if (!token) return;
-    setCancelling(true);
-    setError('');
-    try {
-      const response = await fetch(`${API_BASE_URL}/payments/subscription/cancel`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.message || 'Unable to cancel subscription.');
-      setSubscription(result.subscription);
-      if (result.entitlements) setEntitlements(result.entitlements);
-    } catch (cancelError) {
-      setError(cancelError instanceof Error ? cancelError.message : 'Unable to cancel subscription.');
-    } finally {
-      setCancelling(false);
-    }
-  };
 
   const planName = PRICING.plans.find((plan) => plan.id === subscription?.planId)?.name || subscription?.planId || 'No plan';
   const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
@@ -139,11 +116,6 @@ export default function BillingPage() {
                     </div>
                   )}
                 </div>
-                {subscription && subscription.status !== 'cancelled' && (
-                  <button type="button" onClick={cancel} disabled={cancelling} className="h-fit rounded-lg border border-rose-500/40 px-4 py-2 text-sm text-rose-300 hover:bg-rose-500/10 disabled:opacity-60">
-                    {cancelling ? 'Cancelling…' : 'Cancel subscription'}
-                  </button>
-                )}
               </div>
             </section>
 

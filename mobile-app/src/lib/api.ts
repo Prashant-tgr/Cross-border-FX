@@ -328,12 +328,12 @@ export async function fetchCorridors(): Promise<RateFeedCorridor[]> {
     });
     if (res.ok) {
       const json = await res.json();
-      return json.data || MOCK_CORRIDORS;
+      return Array.isArray(json.data) ? json.data : [];
     }
   } catch {
-    // fallback
+    return [];
   }
-  return MOCK_CORRIDORS;
+  return [];
 }
 
 // ── Routing Quote ─────────────────────────────────────────────────
@@ -343,26 +343,23 @@ export async function fetchRoutingQuote(
   amount: number,
   strategy: string = 'LOWEST_COST'
 ): Promise<RoutingQuoteResponse> {
-  try {
-    const headers = await authJson();
-    const res = await fetch(`${API_BASE_URL}/routing/optimize`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        sourceCurrency: sourceCurrency.toUpperCase(),
-        targetCurrency: targetCurrency.toUpperCase(),
-        amount,
-        strategy,
-      }),
-    });
-    if (res.ok) {
-      const json = await res.json();
-      if (json.data) return json.data;
-    }
-  } catch {
-    // fallback to dynamic simulation
+  const headers = await authJson();
+  const res = await fetch(`${API_BASE_URL}/routing/optimize`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      sourceCurrency: sourceCurrency.toUpperCase(),
+      targetCurrency: targetCurrency.toUpperCase(),
+      amount,
+      strategy,
+    }),
+  });
+  const json = await res.json();
+  if (!res.ok) {
+    throw new Error(json.message || 'Routing quote is not available for this plan.');
   }
-  return buildMockQuote(sourceCurrency, targetCurrency, amount);
+  if (!json.data) throw new Error('Routing quote response was incomplete.');
+  return json.data;
 }
 
 const FALLBACK_MID_RATES: Record<string, number> = {
@@ -548,18 +545,15 @@ export async function createSupplierApi(payload: {
 
 // ── Analytics ─────────────────────────────────────────────────────
 export async function fetchAnalytics(): Promise<AnalyticsSummary> {
-  try {
-    const res = await fetch(`${API_BASE_URL}/transfers/analytics`, {
-      headers: await authHeader(),
-    });
-    if (res.ok) {
-      const json = await res.json();
-      return json.data || MOCK_ANALYTICS;
-    }
-  } catch {
-    // fallback
+  const res = await fetch(`${API_BASE_URL}/transfers/analytics`, {
+    headers: await authHeader(),
+  });
+  const json = await res.json();
+  if (!res.ok) {
+    throw new Error(json.message || 'Analytics are not available for this plan.');
   }
-  return MOCK_ANALYTICS;
+  if (!json.data) throw new Error('Analytics response was incomplete.');
+  return json.data;
 }
 
 // ── Transfers ─────────────────────────────────────────────────────

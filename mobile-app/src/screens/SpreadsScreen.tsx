@@ -17,7 +17,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { fetchCorridors } from '../lib/api';
+import { fetchCorridors, fetchSubscriptionStatus } from '../lib/api';
 import type { RateFeedCorridor, RailOption } from '../types/fx';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '../constants/theme';
 
@@ -68,13 +68,17 @@ export default function SpreadsScreen() {
   const [selected, setSelected] = useState<string>('USD-EUR');
   const [loading, setLoading] = useState(true);
   const [modalVisible, setModalVisible] = useState(false);
+  const [entitlements, setEntitlements] = useState<any>(null);
 
   useEffect(() => {
-    fetchCorridors().then((data) => {
-      setCorridors(data);
-      if (data.length > 0) setSelected(data[0].corridor);
-      setLoading(false);
-    });
+    Promise.all([fetchCorridors(), fetchSubscriptionStatus()])
+      .then(([data, status]) => {
+        setCorridors(data);
+        setEntitlements(status.entitlements || null);
+        if (data.length > 0) setSelected(data[0].corridor);
+        setLoading(false);
+      })
+      .catch(() => setLoading(false));
   }, []);
 
   const corridor = corridors.find((c) => c.corridor === selected);
@@ -91,6 +95,13 @@ export default function SpreadsScreen() {
     <ScrollView style={styles.scroll} contentContainerStyle={styles.container}>
       <Text style={styles.screenTitle}>Multi-Rail Spread Matrix</Text>
       <Text style={styles.screenSub}>Live pricing across all payment rails</Text>
+      {entitlements && (
+        <View style={{ borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.md, padding: 10, marginBottom: 12 }}>
+          <Text style={{ color: Colors.textMuted, fontSize: 12 }}>
+            {String(entitlements.plan).toUpperCase()} · {entitlements.spreadMonitoringLevel} spread monitoring · {entitlements.analyticsHistoryDays}-day analytics window
+          </Text>
+        </View>
+      )}
 
       {/* Corridor Selector */}
       <Pressable style={styles.corridorBtn} onPress={() => setModalVisible(true)}>

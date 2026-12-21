@@ -12,7 +12,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { fetchAnalytics } from '../lib/api';
+import { fetchAnalytics, fetchSubscriptionStatus } from '../lib/api';
 import type { AnalyticsSummary } from '../types/fx';
 import { StatCard } from '../components/StatCard';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '../constants/theme';
@@ -35,10 +35,26 @@ function RailBar({ label, count, total, color }: { label: string; count: number;
 export default function AnalyticsScreen() {
   const [analytics, setAnalytics] = useState<AnalyticsSummary | null>(null);
   const [loading, setLoading] = useState(true);
+  const [entitlements, setEntitlements] = useState<any>(null);
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    fetchAnalytics().then((data) => { setAnalytics(data); setLoading(false); });
+    Promise.all([fetchAnalytics(), fetchSubscriptionStatus()])
+      .then(([data, status]) => {
+        setAnalytics(data);
+        setEntitlements(status.entitlements || null);
+      })
+      .catch((loadError) => setError(loadError instanceof Error ? loadError.message : 'Analytics unavailable.'))
+      .finally(() => setLoading(false));
   }, []);
+
+  if (error) {
+    return (
+      <View style={styles.center}>
+        <Text style={{ color: Colors.rose, padding: Spacing.lg }}>{error}</Text>
+      </View>
+    );
+  }
 
   if (loading || !analytics) {
     return (
@@ -54,6 +70,13 @@ export default function AnalyticsScreen() {
     <ScrollView style={styles.scroll} contentContainerStyle={styles.container}>
       <Text style={styles.screenTitle}>Savings & Profit Audit</Text>
       <Text style={styles.screenSub}>Cross-border remittance performance</Text>
+      {entitlements && (
+        <View style={{ borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.md, padding: 10, marginBottom: 12 }}>
+          <Text style={{ color: Colors.textMuted, fontSize: 12 }}>
+            {String(entitlements.plan).toUpperCase()} · {entitlements.analyticsHistoryDays}-day history · {entitlements.reportingTier} reporting
+          </Text>
+        </View>
+      )}
 
       {/* KPI Grid */}
       <View style={styles.grid}>
