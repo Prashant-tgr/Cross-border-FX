@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View, StyleSheet } from 'react-native';
+import { ActivityIndicator, ScrollView, Text, View, StyleSheet } from 'react-native';
 import { API_BASE_URL } from '../lib/api';
 import { storage } from '../lib/storage';
 import { Colors, Radius, Spacing } from '../constants/theme';
@@ -34,16 +34,6 @@ export default function BillingScreen() {
     })();
   }, []);
 
-  const cancel = async () => {
-    const token = await storage.getToken();
-    if (!token) return;
-    const response = await fetch(`${API_BASE_URL}/payments/subscription/cancel`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    });
-    if (response.ok) setSubscription((await response.json()).subscription);
-  };
-
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.title}>Billing & payments</Text>
@@ -57,9 +47,6 @@ export default function BillingScreen() {
             <Text style={styles.text}>Status: {subscription.status}</Text>
             <Text style={styles.text}>Billing interval: {subscription.billingInterval || 'Not set'}</Text>
             <Text style={styles.text}>Renewal date: {subscription.currentPeriodEnd ? new Date(subscription.currentPeriodEnd).toLocaleDateString() : 'Not available'}</Text>
-            {subscription.status !== 'cancelled' && (
-              <Pressable onPress={cancel} style={styles.button}><Text style={styles.buttonText}>Cancel subscription</Text></Pressable>
-            )}
           </>
         ) : <Text style={styles.text}>No subscription found.</Text>}
       </View>
@@ -86,7 +73,5 @@ const styles = StyleSheet.create({
   card: { borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.surface, borderRadius: Radius.lg, padding: 18 },
   heading: { color: Colors.text, fontWeight: '700', marginBottom: 10 },
   text: { color: Colors.textMuted, marginTop: 5 },
-  button: { marginTop: 14, borderRadius: Radius.md, borderWidth: 1, borderColor: Colors.rose, padding: 10, alignItems: 'center' },
-  buttonText: { color: Colors.rose, fontWeight: '700' },
   paymentRow: { borderTopWidth: 1, borderTopColor: Colors.border, paddingTop: 8, marginTop: 8 },
 });

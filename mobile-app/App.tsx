@@ -31,6 +31,7 @@ import WelcomeScreen from './src/screens/WelcomeScreen';
 import CfxLogo from './src/components/CfxLogo';
 import PricingScreen from './src/screens/PricingScreen';
 import BillingScreen from './src/screens/BillingScreen';
+import { fetchSubscriptionStatus } from './src/lib/api';
 
 type TabType = 'router' | 'spreads' | 'suppliers' | 'analytics' | 'pricing' | 'billing' | 'admin';
 
@@ -309,7 +310,12 @@ function RootNavigator() {
         <LoginScreen
           sessionError={sessionError}
           onSuccess={() => {
-            setShowPricingAfterLogin(true);
+            void fetchSubscriptionStatus()
+              .then((status) => {
+                const paidAccess = status?.entitlements?.paidAccess === true;
+                setShowPricingAfterLogin(status?.onboarding?.completed === false && !paidAccess);
+              })
+              .catch(() => setShowPricingAfterLogin(false));
             setIsGuestMode(false);
           }}
           onClose={() => setHasStartedOnboarding(false)}

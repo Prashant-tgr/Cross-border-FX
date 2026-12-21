@@ -640,7 +640,18 @@ export async function fetchSubscriptionStatus(): Promise<any> {
   });
   const json = await response.json();
   if (!response.ok) throw new Error(json.message || 'Unable to load subscription status.');
-  return json.subscription ?? null;
+  return json;
+}
+
+export async function completePricingOnboarding(choice: 'starter' | 'skip'): Promise<any> {
+  const response = await fetch(`${API_BASE_URL}/payments/onboarding/complete`, {
+    method: 'POST',
+    headers: await authJson(),
+    body: JSON.stringify({ choice }),
+  });
+  const json = await response.json();
+  if (!response.ok) throw new Error(json.message || 'Unable to complete pricing onboarding.');
+  return json;
 }
 
 export async function createCheckoutHandoff(): Promise<{ code: string; returnTo: string }> {
