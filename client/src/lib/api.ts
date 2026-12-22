@@ -920,15 +920,22 @@ export const MOCK_ADMIN_USERS: AdminUser[] = [
   },
 ];
 
-export async function fetchAdminOverview(): Promise<AdminOverview> {
+// Admin calls accept either the stored token or the HttpOnly session cookie.
+export function adminRequest(path: string, init: RequestInit = {}): Promise<Response> {
   const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
-  if (!token) {
-    throw new Error('Authentication required: Admin token missing.');
-  }
-
-  const res = await fetch(`${API_BASE_URL}/admin/overview`, {
-    headers: { Authorization: `Bearer ${token}` },
+  return fetch(`${API_BASE_URL}${path}`, {
+    ...init,
+    credentials: 'include',
+    headers: {
+      'X-Requested-With': 'XMLHttpRequest',
+      ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
   });
+}
+
+export async function fetchAdminOverview(): Promise<AdminOverview> {
+  const res = await adminRequest(`/admin/overview`);
 
   const json = await res.json();
   if (!res.ok) {
@@ -938,13 +945,7 @@ export async function fetchAdminOverview(): Promise<AdminOverview> {
 }
 
 export async function fetchAdminUsers(): Promise<AdminUser[]> {
-  const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
-  if (!token) {
-    throw new Error('Authentication required: Admin token missing.');
-  }
-  const res = await fetch(`${API_BASE_URL}/admin/users`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const res = await adminRequest(`/admin/users`);
 
   const json = await res.json();
   if (!res.ok) {
@@ -954,20 +955,15 @@ export async function fetchAdminUsers(): Promise<AdminUser[]> {
 }
 
 export async function fetchPaymentAdminOverview(): Promise<any> {
-  const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
-  if (!token) throw new Error('Authentication required: Admin token missing.');
-  const res = await fetch(`${API_BASE_URL}/payments/admin/overview`, { headers: { Authorization: `Bearer ${token}` } });
+  const res = await adminRequest(`/payments/admin/overview`);
   const json = await res.json();
   if (!res.ok) throw new Error(json.message || 'Unable to load payment administration.');
   return json;
 }
 
 export async function retryPaymentActivation(subscriptionId: string): Promise<any> {
-  const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
-  if (!token) throw new Error('Authentication required: Admin token missing.');
-  const res = await fetch(`${API_BASE_URL}/payments/admin/subscriptions/${subscriptionId}/activate/retry`, {
+  const res = await adminRequest(`/payments/admin/subscriptions/${subscriptionId}/activate/retry`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${token}` },
   });
   const json = await res.json();
   if (!res.ok) throw new Error(json.message || 'Unable to retry activation.');
@@ -978,13 +974,8 @@ export async function updateAdminUserPlan(
   id: string,
   payload: { role?: string; pricingPlan?: string; basisPointSplitRate?: number; isActive?: boolean }
 ): Promise<AdminUser> {
-  const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
-  const res = await fetch(`${API_BASE_URL}/admin/users/${id}`, {
+  const res = await adminRequest(`/admin/users/${id}`, {
     method: 'PUT',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
     body: JSON.stringify(payload),
   });
 
@@ -996,13 +987,8 @@ export async function updateAdminUserPlan(
 }
 
 export async function updateAdminRailConfig(payload: UpdateRailPayload): Promise<any> {
-  const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
-  const res = await fetch(`${API_BASE_URL}/admin/corridors/rail`, {
+  const res = await adminRequest(`/admin/corridors/rail`, {
     method: 'PUT',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
     body: JSON.stringify(payload),
   });
 
@@ -1018,13 +1004,8 @@ export async function createAdminCorridor(payload: {
   targetCurrency: string;
   midMarketRate: number;
 }): Promise<any> {
-  const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
-  const res = await fetch(`${API_BASE_URL}/admin/corridors`, {
+  const res = await adminRequest(`/admin/corridors`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
     body: JSON.stringify(payload),
   });
 

@@ -17,7 +17,7 @@ import {
   getAdminAudit,
   getSubscriptionOverview,
 } from '../controllers/admin.controller.js';
-import { protect, restrictTo } from '../middleware/auth.js';
+import { protect, restrictTo, requireCookieCsrfProtection } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 
 const router = Router();
@@ -25,6 +25,8 @@ const router = Router();
 // Guard all admin routes with authentication and admin role
 router.use(protect);
 router.use(restrictTo('admin'));
+// Cookie-authenticated changes need CSRF validation; reads do not.
+router.use((req, res, next) => (req.method === 'GET' ? next() : requireCookieCsrfProtection(req, res, next)));
 
 const updateRailSchema = z.object({
   body: z.object({

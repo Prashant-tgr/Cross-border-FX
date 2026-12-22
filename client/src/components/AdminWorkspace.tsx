@@ -15,7 +15,8 @@ import {
   YAxis,
   Cell,
 } from 'recharts';
-import { API_BASE_URL } from '@/lib/api';
+import { adminRequest } from '@/lib/api';
+import { PaymentAdminPanel } from '@/components/PaymentAdminPanel';
 
 type Section =
   | 'overview'
@@ -44,10 +45,7 @@ const NAV: Array<{ id: Section; label: string }> = [
 ];
 
 async function adminFetch(path: string) {
-  const token = localStorage.getItem('token');
-  const response = await fetch(`${API_BASE_URL}/admin${path}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const response = await adminRequest(`/admin${path}`);
   const json = await response.json();
   if (!response.ok) throw new Error(json.message || 'Unable to load admin data.');
   return json;
@@ -143,37 +141,14 @@ export function AdminWorkspace() {
     })();
   }, [filters]);
 
+  // Restart the timer when filters change so it never refreshes with stale values.
+  // 60s keeps this well under the API limit of 300 requests per 15 minutes.
   useEffect(() => {
     const interval = window.setInterval(() => {
       void refreshAdminData().catch(() => undefined);
-    }, 30000);
-    let active = true;
-    let streamReader: ReadableStreamDefaultReader<Uint8Array> | null = null;
-    const token = localStorage.getItem('token');
-    void (async () => {
-      try {
-        const response = await fetch(`${API_BASE_URL}/admin/events`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (!response.ok || !response.body) return;
-        streamReader = response.body.getReader();
-        const decoder = new TextDecoder();
-        while (active) {
-          const { value, done } = await streamReader.read();
-          if (done) break;
-          const chunk = decoder.decode(value, { stream: true });
-          if (chunk.includes('event: update')) void refreshAdminData().catch(() => undefined);
-        }
-      } catch {
-        // 30-second polling remains active as fallback.
-      }
-    })();
-    return () => {
-      active = false;
-      streamReader?.cancel();
-      window.clearInterval(interval);
-    };
-  }, []);
+    }, 60000);
+    return () => window.clearInterval(interval);
+  }, [filters]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -245,8 +220,10 @@ export function AdminWorkspace() {
             {NAV.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
           </select>
         </div>
-        {section === 'overview' ? (
-          <Overview dashboard={dashboard} kpis={liveOrDemoKPIs} subscriptionOverview={subscriptionOverview} filters={filters} setFilters={setFilters} enterprises={enterprises} />
+        {section === 'financial' ? (
+          <div className="p-6"><PaymentAdminPanel /></div>
+        ) : section === 'overview' ? (
+          <Overview kpis={liveOrDemoKPIs} subscriptionOverview={subscriptionOverview} filters={filters} setFilters={setFilters} enterprises={enterprises} />
         ) : (
           <FunctionalSection
             section={section}
@@ -304,7 +281,7 @@ function Overview({
             ['growth', 'Growth'],
             ['business', 'Business'],
             ['enterprise', 'Enterprise'],
-            ...Array.from(new Set(enterprises.map((enterprise) => String(enterprise.companyName || '').trim()).filter(Boolean))).map((company) => [company, company]),
+            ...Array.from(new Set(enterprises.map((enterprise) => String(enterprise.companyName || '').trim()).filter(Boolean))).map((company): [string, string] => [company, company]),
           ]}
         />
       </div>

@@ -50,7 +50,6 @@ import {
   fetchSubscriptionStatusApi,
   exportTransfersCsvApi,
   createSupportTicketApi,
-  fetchAdminOverview,
   fetchAdminUsers,
   updateAdminUserPlan,
   updateAdminRailConfig,
@@ -315,22 +314,6 @@ export default function DashboardPage() {
       setAdminEditableRails(JSON.parse(JSON.stringify(found.rails)));
     }
   }, [selectedAdminCorridor, corridors]);
-
-  // Load admin data when admin tab is activated (only for authenticated admin role)
-  useEffect(() => {
-    if (activeTab === 'admin' && currentUser?.role === 'admin') {
-      async function loadAdminData() {
-        try {
-          const [overview, users] = await Promise.all([fetchAdminOverview(), fetchAdminUsers()]);
-          setAdminOverview(overview);
-          setAdminUsers(users);
-        } catch (err: any) {
-          console.error('Failed to load admin data:', err);
-        }
-      }
-      loadAdminData();
-    }
-  }, [activeTab, currentUser]);
 
   // Update quote on form changes
   useEffect(() => {
