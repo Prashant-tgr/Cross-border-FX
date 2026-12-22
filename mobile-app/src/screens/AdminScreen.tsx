@@ -14,10 +14,25 @@ import {
   StyleSheet,
   ActivityIndicator,
   Alert,
+  TextInput,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
-import { fetchAdminOverview, fetchAdminUsers, updateAdminUserPlan, fetchPaymentAdminOverview, retryPaymentActivation } from '../lib/api';
+import {
+  fetchAdminOverview,
+  fetchAdminUsers,
+  updateAdminUserPlan,
+  fetchPaymentAdminOverview,
+  retryPaymentActivation,
+  fetchAdminDashboard,
+  fetchAdminRouterTransactions,
+  fetchAdminSubscriptionTransactions,
+  fetchAdminClients,
+  fetchAdminEnterprises,
+  fetchAdminCorridors,
+  fetchAdminIssues,
+  fetchAdminAudit,
+} from '../lib/api';
 import type { AdminOverview, AdminUser } from '../types/fx';
 import { StatCard } from '../components/StatCard';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '../constants/theme';
@@ -72,6 +87,19 @@ export default function AdminScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [paymentData, setPaymentData] = useState<any>(null);
+  const [section, setSection] = useState<'overview' | 'router' | 'subscriptions' | 'paymentRail' | 'clients' | 'enterprises' | 'financial' | 'rails' | 'fxAnalytics' | 'supplierPartner' | 'savingsAudit' | 'issues' | 'audit'>('overview');
+  const [dashboard, setDashboard] = useState<any>(null);
+  const [routerTransactions, setRouterTransactions] = useState<any[]>([]);
+  const [subscriptionTransactions, setSubscriptionTransactions] = useState<any>({ subscriptions: [], payments: [] });
+  const [clientSearch, setClientSearch] = useState('');
+  const [searchedClients, setSearchedClients] = useState<any[]>([]);
+  const [enterprises, setEnterprises] = useState<any[]>([]);
+  const [corridors, setCorridors] = useState<any[]>([]);
+  const [issues, setIssues] = useState<any>({});
+  const [audits, setAudits] = useState<any[]>([]);
+  const [routerSearch, setRouterSearch] = useState('');
+  const [subscriptionSearch, setSubscriptionSearch] = useState('');
+  const [issueSearch, setIssueSearch] = useState('');
 
   // Role gate — load data only if admin
   useEffect(() => {
@@ -79,11 +107,67 @@ export default function AdminScreen() {
       setLoading(false);
       return;
     }
-    Promise.all([fetchAdminOverview(), fetchAdminUsers(), fetchPaymentAdminOverview()])
-      .then(([ov, us, payments]) => { setOverview(ov); setUsers(us); setPaymentData(payments); })
+    Promise.all([
+      fetchAdminOverview(),
+      fetchAdminUsers(),
+      fetchPaymentAdminOverview(),
+      fetchAdminDashboard(),
+      fetchAdminRouterTransactions(),
+      fetchAdminSubscriptionTransactions(),
+      fetchAdminClients(),
+      fetchAdminEnterprises(),
+      fetchAdminCorridors(),
+      fetchAdminIssues(),
+      fetchAdminAudit(),
+    ])
+      .then(([ov, us, payments, dash, router, billing, clients, enterpriseRows, corridorRows, issueRows, auditRows]) => {
+        setOverview(ov);
+        setUsers(us);
+        setPaymentData(payments);
+        setDashboard(dash);
+        setRouterTransactions(router);
+        setSubscriptionTransactions(billing);
+        setSearchedClients(clients);
+        setEnterprises(enterpriseRows);
+        setCorridors(corridorRows);
+        setIssues(issueRows);
+        setAudits(auditRows);
+      })
       .catch((err: Error) => setError(err.message))
       .finally(() => setLoading(false));
   }, [user]);
+
+  useEffect(() => {
+    if (user?.role !== 'admin') return;
+    const timer = setTimeout(() => {
+      void fetchAdminClients(clientSearch).then(setSearchedClients).catch((err: Error) => setError(err.message));
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [clientSearch, user]);
+
+  useEffect(() => {
+    if (user?.role !== 'admin') return;
+    const timer = setTimeout(() => {
+      void fetchAdminRouterTransactions(25, routerSearch).then(setRouterTransactions).catch((err: Error) => setError(err.message));
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [routerSearch, user]);
+
+  useEffect(() => {
+    if (user?.role !== 'admin') return;
+    const timer = setTimeout(() => {
+      void fetchAdminSubscriptionTransactions(25, subscriptionSearch).then(setSubscriptionTransactions).catch((err: Error) => setError(err.message));
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [subscriptionSearch, user]);
+
+  useEffect(() => {
+    if (user?.role !== 'admin') return;
+    const timer = setTimeout(() => {
+      void fetchAdminIssues(issueSearch).then(setIssues).catch((err: Error) => setError(err.message));
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [issueSearch, user]);
 
   // Hard guard — no admin, no view
   if (user?.role !== 'admin') {
@@ -139,6 +223,211 @@ export default function AdminScreen() {
         <Text style={styles.adminTitle}>Platform Control</Text>
         <Text style={styles.adminSub}>Signed in as {user?.name} · {user?.email}</Text>
       </View>
+
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
+        {([
+          ['overview', 'Overview'],
+          ['router', 'Router Transactions'],
+          ['subscriptions', 'Subscription Transactions'],
+          ['paymentRail', 'Payment Rail Performance'],
+          ['clients', 'Client Accounts'],
+          ['enterprises', 'Enterprise'],
+          ['financial', 'Financials & KPIs'],
+          ['rails', 'Rails & Corridors'],
+          ['fxAnalytics', 'FX & Corridor Analytics'],
+          ['supplierPartner', 'Supplier & Partner Management'],
+          ['savingsAudit', 'Savings & Profit-Split Audit'],
+          ['issues', 'Exceptions & Risk Monitoring'],
+          ['audit', 'System & Administration'],
+        ] as const).map(([id, label]) => (
+          <Pressable
+            key={id}
+            onPress={() => setSection(id)}
+            style={{
+              borderWidth: 1,
+              borderColor: section === id ? Colors.emeraldBorder : Colors.border,
+              backgroundColor: section === id ? Colors.emeraldBg : Colors.surface,
+              borderRadius: Radius.md,
+              paddingHorizontal: 10,
+              paddingVertical: 8,
+            }}
+          >
+            <Text style={{ color: section === id ? Colors.emeraldLight : Colors.textMuted, fontSize: 12, fontWeight: '700' }}>{label}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {section === 'overview' && dashboard && (
+        <View style={{ gap: 8, marginBottom: 16 }}>
+          <Text style={styles.sectionTitle}>Business Overview</Text>
+          <View style={styles.grid}>
+            <View style={styles.gridRow}>
+              <StatCard label="Users" value={`${dashboard.users}`} sub="All accounts" accentColor={Colors.purple} />
+              <StatCard label="Active Subscriptions" value={`${dashboard.activeSubscriptions}`} sub="Active provider state" accentColor={Colors.emerald} />
+            </View>
+            <View style={styles.gridRow}>
+              <StatCard label="Router Volume" value={`$${Number(dashboard.routingVolume || 0).toLocaleString()}`} sub={`${dashboard.routingTransactions} transactions`} accentColor={Colors.cyan} />
+              <StatCard label="Customer Savings" value={`$${Number(dashboard.customerSavings || 0).toLocaleString()}`} sub="Recorded transfer savings" accentColor={Colors.amber} />
+            </View>
+          </View>
+        </View>
+      )}
+
+      {section === 'router' && (
+        <View style={{ gap: 8, marginBottom: 16 }}>
+          <Text style={styles.sectionTitle}>Router / Exchange Transactions</Text>
+          <TextInput value={routerSearch} onChangeText={setRouterSearch} placeholder="Search email or router reference / invoice ID" placeholderTextColor={Colors.textDim} style={{ borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.md, color: Colors.text, paddingHorizontal: 12, paddingVertical: 10 }} />
+          {routerTransactions.map((row) => (
+            <View key={row._id} style={styles.paymentAdminCard}>
+              <Text style={styles.healthLabel}>{row.referenceNumber} · {row.status}</Text>
+              <Text style={styles.healthLabel}>{row.sourceCurrency}-{row.targetCurrency} · {row.sourceAmount} {row.sourceCurrency}</Text>
+              <Text style={styles.healthLabel}>{row.userId?.email || 'Unknown account'}</Text>
+            </View>
+          ))}
+          {!routerTransactions.length && <Text style={styles.healthLabel}>No router transactions found.</Text>}
+        </View>
+      )}
+
+      {section === 'subscriptions' && (
+        <View style={{ gap: 8, marginBottom: 16 }}>
+          <Text style={styles.sectionTitle}>Subscription & Payment Transactions</Text>
+          <TextInput value={subscriptionSearch} onChangeText={setSubscriptionSearch} placeholder="Search email, payment or subscription ID" placeholderTextColor={Colors.textDim} style={{ borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.md, color: Colors.text, paddingHorizontal: 12, paddingVertical: 10 }} />
+          {subscriptionTransactions.subscriptions?.map((row: any) => (
+            <View key={row._id} style={styles.paymentAdminCard}>
+              <Text style={styles.healthLabel}>{row.providerSubscriptionId || row._id} · {row.planId}</Text>
+              <Text style={styles.healthLabel}>Status: {row.status} · {row.userId?.email || 'Unknown account'}</Text>
+            </View>
+          ))}
+          {subscriptionTransactions.payments?.map((row: any) => (
+            <View key={row._id} style={styles.paymentAdminCard}>
+              <Text style={styles.healthLabel}>{row.providerPaymentId || row._id} · {row.status}</Text>
+              {!!row.providerTransactionId && <Text style={styles.healthLabel}>Provider transaction: {row.providerTransactionId}</Text>}
+              <Text style={styles.healthLabel}>{row.amountMinor != null ? `${(row.amountMinor / 100).toFixed(2)} ${row.currency || ''}` : 'Amount unavailable'} · {row.userId?.email || 'Unknown account'}</Text>
+            </View>
+          ))}
+        </View>
+      )}
+
+      {section === 'clients' && (
+        <View style={{ gap: 8, marginBottom: 16 }}>
+          <Text style={styles.sectionTitle}>Client Accounts</Text>
+          <TextInput
+            value={clientSearch}
+            onChangeText={setClientSearch}
+            placeholder="Search name, email or company"
+            placeholderTextColor={Colors.textDim}
+            style={{ borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.md, color: Colors.text, paddingHorizontal: 12, paddingVertical: 10 }}
+          />
+          {searchedClients.map((row) => (
+            <View key={row._id} style={styles.paymentAdminCard}>
+              <Text style={styles.healthLabel}>{row.name} · {row.email}</Text>
+              <Text style={styles.healthLabel}>{row.role} · {row.selectedPlan || row.pricingPlan} · {row.isActive ? 'Active' : 'Paused'}</Text>
+            </View>
+          ))}
+        </View>
+      )}
+
+      {section === 'enterprises' && (
+        <View style={{ gap: 8, marginBottom: 16 }}>
+          <Text style={styles.sectionTitle}>Enterprise Management</Text>
+          {enterprises.map((row) => (
+            <View key={row._id} style={styles.paymentAdminCard}>
+              <Text style={styles.healthLabel}>{row.name} · {row.companyName || 'No company'}</Text>
+              <Text style={styles.healthLabel}>{row.selectedPlan} · {row.isActive ? 'Active' : 'Paused'}</Text>
+            </View>
+          ))}
+        </View>
+      )}
+
+      {section === 'rails' && (
+        <View style={{ gap: 8, marginBottom: 16 }}>
+          <Text style={styles.sectionTitle}>Rails & Corridors</Text>
+          {corridors.map((row) => (
+            <View key={row._id} style={styles.paymentAdminCard}>
+              <Text style={styles.healthLabel}>{row.corridor} · Mid {row.midMarketRate}</Text>
+              <Text style={styles.healthLabel}>{row.rails?.filter((rail: any) => rail.isActive).length || 0}/{row.rails?.length || 0} rails active</Text>
+            </View>
+          ))}
+        </View>
+      )}
+
+      {section === 'issues' && (
+        <View style={{ gap: 8, marginBottom: 16 }}>
+          <Text style={styles.sectionTitle}>Exceptions & Issues</Text>
+          <TextInput value={issueSearch} onChangeText={setIssueSearch} placeholder="Search email, reference, ticket or payment ID" placeholderTextColor={Colors.textDim} style={{ borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.md, color: Colors.text, paddingHorizontal: 12, paddingVertical: 10 }} />
+          {(issues.failedTransfers || []).map((row: any) => (
+            <View key={row._id} style={styles.paymentAdminCard}><Text style={styles.healthLabel}>Transfer {row.referenceNumber} · {row.status}</Text></View>
+          ))}
+          {(issues.failedPayments || []).map((row: any) => (
+            <View key={row._id} style={styles.paymentAdminCard}><Text style={styles.healthLabel}>Payment {row.providerPaymentId || row._id} · {row.status}</Text></View>
+          ))}
+          {(issues.failedWebhooks || []).map((row: any) => (
+            <View key={row._id} style={styles.paymentAdminCard}><Text style={styles.healthLabel}>Webhook {row.eventType} · {row.status}</Text></View>
+          ))}
+          {(issues.supportTickets || []).map((row: any) => (
+            <View key={row._id} style={styles.paymentAdminCard}><Text style={styles.healthLabel}>Ticket {row.reference} · {row.status}</Text></View>
+          ))}
+        </View>
+      )}
+
+      {section === 'audit' && (
+        <View style={{ gap: 8, marginBottom: 16 }}>
+          <Text style={styles.sectionTitle}>Audit Log</Text>
+          {audits.map((row) => (
+            <View key={row._id} style={styles.paymentAdminCard}>
+              <Text style={styles.healthLabel}>{row.action} · {row.targetType}:{row.targetId}</Text>
+              <Text style={styles.healthLabel}>{row.actorId?.email || 'Unknown'} · {row.createdAt ? new Date(row.createdAt).toLocaleString() : ''}</Text>
+            </View>
+          ))}
+        </View>
+      )}
+
+      {section === 'paymentRail' && (
+        <View style={{ gap: 8, marginBottom: 16 }}>
+          <Text style={styles.sectionTitle}>Payment Rail Performance</Text>
+          {subscriptionTransactions.payments?.map((row: any) => (
+            <View key={row._id} style={styles.paymentAdminCard}>
+              <Text style={styles.healthLabel}>{row.providerPaymentId || row.providerTransactionId || row._id} · {row.status}</Text>
+              <Text style={styles.healthLabel}>{row.amountMinor != null ? `${(row.amountMinor / 100).toFixed(2)} ${row.currency || ''}` : 'Amount unavailable'}</Text>
+            </View>
+          ))}
+        </View>
+      )}
+
+      {section === 'financial' && dashboard && (
+        <View style={{ gap: 8, marginBottom: 16 }}>
+          <Text style={styles.sectionTitle}>Financials & KPIs</Text>
+          <StatCard label="Subscription Revenue" value={`$${Number(dashboard.subscriptionRevenue || 0).toLocaleString()}`} sub="Reconciled payment records" accentColor={Colors.emerald} />
+          <StatCard label="Router Profit Split" value={`$${Number(dashboard.routingRevenue || 0).toLocaleString()}`} sub="Recorded routing profit" accentColor={Colors.purple} />
+        </View>
+      )}
+
+      {section === 'fxAnalytics' && dashboard && (
+        <View style={{ gap: 8, marginBottom: 16 }}>
+          <Text style={styles.sectionTitle}>FX & Corridor Analytics</Text>
+          {(dashboard.monthlyRoutingVolume || []).map((point: any) => (
+            <View key={point.label} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Text style={{ color: Colors.textMuted, width: 36, fontSize: 12 }}>{point.label}</Text>
+              <View style={{ height: 8, borderRadius: 4, backgroundColor: Colors.emerald, width: `${Math.min(100, Number(point.value || 0) / Math.max(...(dashboard.monthlyRoutingVolume || []).map((p: any) => Number(p.value || 0)), 1) * 100)}%` }} />
+            </View>
+          ))}
+        </View>
+      )}
+
+      {section === 'supplierPartner' && (
+        <View style={{ gap: 8, marginBottom: 16 }}>
+          <Text style={styles.sectionTitle}>Supplier & Partner Management</Text>
+          <Text style={styles.healthLabel}>Partner and supplier operations are available through the configured corridor and rail records.</Text>
+        </View>
+      )}
+
+      {section === 'savingsAudit' && dashboard && (
+        <View style={{ gap: 8, marginBottom: 16 }}>
+          <Text style={styles.sectionTitle}>Savings & Profit-Split Audit</Text>
+          <StatCard label="Customer Savings" value={`$${Number(dashboard.customerSavings || 0).toLocaleString()}`} sub="Recorded transfer savings" accentColor={Colors.cyan} />
+          <StatCard label="Router Profit Split" value={`$${Number(dashboard.routingRevenue || 0).toLocaleString()}`} sub="Recorded routing profit" accentColor={Colors.amber} />
+        </View>
+      )}
 
       {paymentData && (
         <View style={styles.paymentAdminCard}>

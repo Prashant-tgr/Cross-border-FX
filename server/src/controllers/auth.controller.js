@@ -3,7 +3,11 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { User } from '../models/User.js';
 import { Subscription } from '../models/Subscription.js';
-import { entitlementsForSubscription, findEffectiveUserSubscription } from '../config/entitlements.js';
+import {
+  entitlementsForSubscription,
+  findEffectiveUserSubscription,
+  getEntitlementsForPlan,
+} from '../config/entitlements.js';
 import { AppError } from '../middleware/error.js';
 import {
   assertEmailDeliveryConfigured,
@@ -56,7 +60,8 @@ const setWebSessionCookie = (res, token) => {
 
 const formatUserPayload = async (user) => {
   const subscription = await findEffectiveUserSubscription(Subscription, user._id);
-  const entitlements = entitlementsForSubscription(subscription);
+  const entitlements =
+    user.role === 'admin' ? getEntitlementsForPlan('enterprise') : entitlementsForSubscription(subscription);
   const selectedPlan = entitlements.paidAccess ? entitlements.plan : user.selectedPlan || 'starter';
   const pricingOnboardingCompleted = entitlements.paidAccess ? true : user.pricingOnboardingCompleted !== false;
 

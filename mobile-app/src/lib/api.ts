@@ -596,6 +596,62 @@ export async function fetchPaymentAdminOverview(): Promise<any> {
   return json;
 }
 
+export async function fetchAdminDashboard(): Promise<any> {
+  const response = await fetch(`${API_BASE_URL}/admin/dashboard`, { headers: await authJson() });
+  const json = await response.json();
+  if (!response.ok) throw new Error(json.message || 'Unable to load admin dashboard.');
+  return json.data;
+}
+
+export async function fetchAdminRouterTransactions(limit = 25, search = ''): Promise<any[]> {
+  const response = await fetch(`${API_BASE_URL}/admin/transactions/router?limit=${limit}&search=${encodeURIComponent(search)}`, { headers: await authJson() });
+  const json = await response.json();
+  if (!response.ok) throw new Error(json.message || 'Unable to load router transactions.');
+  return json.data || [];
+}
+
+export async function fetchAdminSubscriptionTransactions(limit = 25, search = ''): Promise<any> {
+  const response = await fetch(`${API_BASE_URL}/admin/transactions/subscriptions?limit=${limit}&search=${encodeURIComponent(search)}`, { headers: await authJson() });
+  const json = await response.json();
+  if (!response.ok) throw new Error(json.message || 'Unable to load subscription transactions.');
+  return json;
+}
+
+export async function fetchAdminClients(search = '', limit = 25): Promise<any[]> {
+  const response = await fetch(`${API_BASE_URL}/admin/clients?limit=${limit}&search=${encodeURIComponent(search)}`, { headers: await authJson() });
+  const json = await response.json();
+  if (!response.ok) throw new Error(json.message || 'Unable to load clients.');
+  return json.data || [];
+}
+
+export async function fetchAdminEnterprises(): Promise<any[]> {
+  const response = await fetch(`${API_BASE_URL}/admin/enterprises`, { headers: await authJson() });
+  const json = await response.json();
+  if (!response.ok) throw new Error(json.message || 'Unable to load enterprises.');
+  return json.data || [];
+}
+
+export async function fetchAdminCorridors(): Promise<any[]> {
+  const response = await fetch(`${API_BASE_URL}/admin/corridors`, { headers: await authJson() });
+  const json = await response.json();
+  if (!response.ok) throw new Error(json.message || 'Unable to load corridors.');
+  return json.data || [];
+}
+
+export async function fetchAdminIssues(search = ''): Promise<any> {
+  const response = await fetch(`${API_BASE_URL}/admin/issues?search=${encodeURIComponent(search)}`, { headers: await authJson() });
+  const json = await response.json();
+  if (!response.ok) throw new Error(json.message || 'Unable to load issues.');
+  return json.data || {};
+}
+
+export async function fetchAdminAudit(): Promise<any[]> {
+  const response = await fetch(`${API_BASE_URL}/admin/audit`, { headers: await authJson() });
+  const json = await response.json();
+  if (!response.ok) throw new Error(json.message || 'Unable to load audit.');
+  return json.data || [];
+}
+
 export async function retryPaymentActivation(subscriptionId: string): Promise<any> {
   const response = await fetch(`${API_BASE_URL}/payments/admin/subscriptions/${subscriptionId}/activate/retry`, {
     method: 'POST',

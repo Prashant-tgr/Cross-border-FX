@@ -17,6 +17,7 @@ const transferSchema = new mongoose.Schema(
       required: true,
       unique: true,
     },
+    providerTransactionId: { type: String, index: true, sparse: true },
     invoiceNumber: {
       type: String,
       trim: true,

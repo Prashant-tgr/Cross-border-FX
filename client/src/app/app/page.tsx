@@ -76,6 +76,7 @@ import {
 } from '@/types/fx';
 import { trackGA4Event, trackGA4EventOnce } from '@/lib/analytics';
 import { PaymentAdminPanel } from '@/components/PaymentAdminPanel';
+import { AdminWorkspace } from '@/components/AdminWorkspace';
 import { PricingOnboardingOverlay } from '@/components/PricingOnboardingOverlay';
 
 const STARTER_DEFAULT_ENTITLEMENTS: PlanEntitlements = {
@@ -202,6 +203,18 @@ export default function DashboardPage() {
   const [newCorridorSource, setNewCorridorSource] = useState('USD');
   const [newCorridorTarget, setNewCorridorTarget] = useState('JPY');
   const [newCorridorMid, setNewCorridorMid] = useState(153.25);
+
+  useEffect(() => {
+    const syncTabFromUrl = () => {
+      const tab = new URL(window.location.href).searchParams.get('tab');
+      if (tab && ['router', 'spreads', 'suppliers', 'analytics', 'admin'].includes(tab)) {
+        setActiveTab(tab as typeof activeTab);
+      }
+    };
+    syncTabFromUrl();
+    window.addEventListener('popstate', syncTabFromUrl);
+    return () => window.removeEventListener('popstate', syncTabFromUrl);
+  }, []);
 
   // Auto-scroll up to notification or warning banners when triggered
   useEffect(() => {
@@ -979,7 +992,11 @@ export default function DashboardPage() {
               <button
                 key={tab.id}
                 onClick={() => {
-                  setActiveTab(tab.id as typeof activeTab);
+                  const nextTab = tab.id as typeof activeTab;
+                  setActiveTab(nextTab);
+                  const url = new URL(window.location.href);
+                  url.searchParams.set('tab', nextTab);
+                  window.history.pushState({}, '', url);
                   setExecutionSuccess(null);
                   setExecutionError(null);
                   setAdminNotification(null);
@@ -2034,6 +2051,10 @@ export default function DashboardPage() {
         )}
 
         {activeTab === 'admin' && currentUser?.role === 'admin' && (
+          <AdminWorkspace />
+        )}
+
+        {activeTab === 'admin' && currentUser?.role === 'admin' && false && (
           <div className="space-y-8 animate-in fade-in">
             <PaymentAdminPanel />
             {/* Admin Header */}
@@ -2055,39 +2076,39 @@ export default function DashboardPage() {
                 <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg">
                   <p className="text-xs text-slate-400">Total Platform Revenue (Run-rate)</p>
                   <p className="text-2xl font-bold font-mono text-purple-400 mt-1">
-                    ${adminOverview.totalPlatformRevenueUSD.toLocaleString()}
+                    ${adminOverview!.totalPlatformRevenueUSD.toLocaleString()}
                   </p>
                   <p className="text-[11px] text-slate-500 mt-1">
-                    ${adminOverview.monthlyRetainerRunRate.toLocaleString()} Retainers + ${adminOverview.totalProfitSplitEarned.toLocaleString()} Profit Splits
+                    ${adminOverview!.monthlyRetainerRunRate.toLocaleString()} Retainers + ${adminOverview!.totalProfitSplitEarned.toLocaleString()} Profit Splits
                   </p>
                 </div>
 
                 <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg">
                   <p className="text-xs text-slate-400">Total Commercial Volume Routed</p>
                   <p className="text-2xl font-bold font-mono text-emerald-400 mt-1">
-                    ${adminOverview.totalVolumeUSD.toLocaleString()}
+                    ${adminOverview!.totalVolumeUSD.toLocaleString()}
                   </p>
-                  <p className="text-[11px] text-slate-500 mt-1">{adminOverview.totalTransfers} cross-border transactions</p>
+                  <p className="text-[11px] text-slate-500 mt-1">{adminOverview!.totalTransfers} cross-border transactions</p>
                 </div>
 
                 <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg">
                   <p className="text-xs text-slate-400">Corporate Enterprise Accounts</p>
                   <p className="text-2xl font-bold font-mono text-cyan-400 mt-1">
-                    {adminOverview.totalUsers} Active
+                    {adminOverview!.totalUsers} Active
                   </p>
                   <p className="text-[11px] text-slate-500 mt-1">
-                    {adminOverview.retainerClientsCount} on $2k Retainer • {adminOverview.bpsClientsCount} on Profit Split
+                    {adminOverview!.retainerClientsCount} on $2k Retainer • {adminOverview!.bpsClientsCount} on Profit Split
                   </p>
                 </div>
 
                 <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg">
                   <p className="text-xs text-slate-400">Active Corridors & System Health</p>
                   <p className="text-2xl font-bold font-mono text-white mt-1">
-                    {adminOverview.activeCorridorsCount} Corridors
+                    {adminOverview!.activeCorridorsCount} Corridors
                   </p>
                   <p className="text-[11px] text-emerald-400 mt-1 flex items-center gap-1">
                     <Server className="h-3 w-3" />
-                    Status: {adminOverview.systemHealth.status} (RAM: {adminOverview.systemHealth.memoryRssMb}MB)
+                    Status: {adminOverview!.systemHealth.status} (RAM: {adminOverview!.systemHealth.memoryRssMb}MB)
                   </p>
                 </div>
               </div>
