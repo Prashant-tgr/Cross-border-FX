@@ -11,11 +11,15 @@ import { generateRailQuotes } from '../services/fxAggregator.service.js';
 
 export const getAdminOverview = async (req, res, next) => {
   try {
-    const [users, transfers, corridors] = await Promise.all([
+    const [users, allTransfers, corridors] = await Promise.all([
       User.find({}),
       Transfer.find({}),
       RateFeed.find({}),
     ]);
+
+    // Executed transfers count as soon as they are dispatched; quotes and failures do not.
+    const transfers = allTransfers.filter((t) => ['IN_CLEARING', 'SETTLED'].includes(t.status));
+    const pendingTransfers = allTransfers.filter((t) => t.status === 'IN_CLEARING').length;
 
     const totalUsers = users.length;
     const retainerClientsCount = users.filter((u) => u.pricingPlan === 'fixed_retainer').length;
@@ -31,9 +35,9 @@ export const getAdminOverview = async (req, res, next) => {
       totalProfitSplitRevenueUSD += t.pricingBreakdown?.profitSplitTake || 0;
     });
 
-    // Total platform revenue = monthly retainers ($2,000 * count) + profit split cut
+    // Rail revenue is the profit split only. Plan payments are reported separately from the payment gateway.
     const retainerRevenueMonthly = retainerClientsCount * 2000;
-    const totalPlatformRevenue = Number((retainerRevenueMonthly + totalProfitSplitRevenueUSD).toFixed(2));
+    const totalPlatformRevenue = Number(totalProfitSplitRevenueUSD.toFixed(2));
 
     res.status(200).json({
       status: 'success',
@@ -42,6 +46,7 @@ export const getAdminOverview = async (req, res, next) => {
         retainerClientsCount,
         bpsClientsCount,
         totalTransfers: transfers.length,
+        pendingTransfers,
         totalVolumeUSD: Number(totalVolumeUSD.toFixed(2)),
         totalClientSavingsUSD: Number(totalClientSavingsUSD.toFixed(2)),
         totalPlatformRevenueUSD: totalPlatformRevenue,
@@ -108,7 +113,7 @@ export const getClients = async (req, res, next) => {
 
 export const getAdminDashboard = async (req, res, next) => {
   try {
-    const [users, transfers, corridors, subscriptions, payments] = await Promise.all([
+    const [users, allTransfers, corridors, subscriptions, payments] = await Promise.all([
       User.countDocuments(),
       Transfer.find({}),
       RateFeed.find({}),
@@ -116,6 +121,7 @@ export const getAdminDashboard = async (req, res, next) => {
       Payment.find({}),
     ]);
 
+    const transfers = allTransfers.filter((transfer) => ['IN_CLEARING', 'SETTLED'].includes(transfer.status));
     const routingVolume = transfers.reduce((sum, transfer) => sum + Number(transfer.sourceAmount || 0), 0);
     const customerSavings = transfers.reduce(
       (sum, transfer) => sum + Number(transfer.pricingBreakdown?.savedAmountSourceCurrency || 0),
@@ -136,7 +142,10 @@ export const getAdminDashboard = async (req, res, next) => {
       const month = date.getMonth();
       const year = date.getFullYear();
       const value = transfers
-        .filter((transfer) => transfer.createdAt && transfer.createdAt.getMonth() === month && transfer.createdAt.getFullYear() === year)
+        .filter((transfer) => {
+          const settled = transfer.createdAt;
+          return settled && settled.getMonth() === month && settled.getFullYear() === year;
+        })
         .reduce((sum, transfer) => sum + Number(transfer.sourceAmount || 0), 0);
       return { label: date.toLocaleString('en-US', { month: 'short' }), value };
     });

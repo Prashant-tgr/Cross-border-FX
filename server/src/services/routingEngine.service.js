@@ -62,16 +62,19 @@ export const calculateRoutingQuotes = async ({
       savingsPercentage,
       platformProfitSplit,
       corridor: `${sourceCurrency}-${targetCurrency}`,
+      isActive: rail.isActive !== false,
     };
   });
 
   // Apply Business custom routing rules when enabled
-  let candidateRoutes = evaluatedRoutes;
+  // Rails disabled by an admin are never ranked or recommended.
+  const openRoutes = evaluatedRoutes.filter((rail) => rail.isActive);
+  let candidateRoutes = openRoutes;
   let customRulesApplied = false;
   let customRuleFallback = false;
 
   if (customRules) {
-    const filtered = evaluatedRoutes.filter((rail) => {
+    const filtered = openRoutes.filter((rail) => {
       if (
         customRules.preferredRailType &&
         customRules.preferredRailType !== 'ALL' &&
@@ -113,8 +116,8 @@ export const calculateRoutingQuotes = async ({
   }
 
   // Assign recommendation badges
-  const lowestCostRailId = [...evaluatedRoutes].sort((a, b) => b.netLandingAmount - a.netLandingAmount)[0]?.railId;
-  const fastestRailId = [...evaluatedRoutes].sort((a, b) => a.estimatedHours - b.estimatedHours)[0]?.railId;
+  const lowestCostRailId = [...openRoutes].sort((a, b) => b.netLandingAmount - a.netLandingAmount)[0]?.railId;
+  const fastestRailId = [...openRoutes].sort((a, b) => a.estimatedHours - b.estimatedHours)[0]?.railId;
 
   const routesWithBadges = sortedRoutes.map((r, index) => {
     const badges = [];
@@ -153,6 +156,10 @@ export const calculateRoutingQuotes = async ({
     expiresInSeconds: quoteLocking ? Number(quoteLockSeconds || 120) : 0,
     customRulesApplied,
     customRuleFallback,
-    routes: routesWithBadges,
+    // Disabled rails are listed last so users can see they are temporarily unavailable.
+    routes: [
+      ...routesWithBadges,
+      ...evaluatedRoutes.filter((rail) => !rail.isActive).map((rail) => ({ ...rail, badges: [], isRecommended: false })),
+    ],
   };
 };

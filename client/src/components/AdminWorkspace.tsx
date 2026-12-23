@@ -16,7 +16,9 @@ import {
   Cell,
 } from 'recharts';
 import { adminRequest } from '@/lib/api';
+import { useLive } from '@/lib/useLive';
 import { PaymentAdminPanel } from '@/components/PaymentAdminPanel';
+import { ClientAccounts, CorridorManager, Notice, PlatformSummary, RailTuner } from '@/components/AdminSections';
 
 type Section =
   | 'overview'
@@ -34,7 +36,7 @@ type Section =
 const NAV: Array<{ id: Section; label: string }> = [
   { id: 'overview', label: 'Business Overview' },
   { id: 'router', label: 'Transaction Operations' },
-  { id: 'paymentRail', label: 'Payment Rail Performance' },
+  { id: 'paymentRail', label: 'Live Rail Spread & SLA Tuner' },
   { id: 'enterprises', label: 'Enterprise Management' },
   { id: 'financial', label: 'Financial Performance' },
   { id: 'fxAnalytics', label: 'FX & Corridor Analytics' },
@@ -77,17 +79,12 @@ const SAVINGS = [
 
 export function AdminWorkspace() {
   const [section, setSection] = useState<Section>('overview');
-  const [dashboard, setDashboard] = useState<any>(null);
   const [routerTransactions, setRouterTransactions] = useState<any[]>([]);
-  const [subscriptionTransactions, setSubscriptionTransactions] = useState<any>({ subscriptions: [], payments: [] });
-  const [clients, setClients] = useState<any[]>([]);
   const [enterprises, setEnterprises] = useState<any[]>([]);
   const [corridors, setCorridors] = useState<any[]>([]);
   const [issues, setIssues] = useState<any>({});
   const [audits, setAudits] = useState<any[]>([]);
-  const [search, setSearch] = useState('');
   const [routerSearch, setRouterSearch] = useState('');
-  const [subscriptionSearch, setSubscriptionSearch] = useState('');
   const [issueSearch, setIssueSearch] = useState('');
   const [error, setError] = useState('');
   const [subscriptionOverview, setSubscriptionOverview] = useState<any>(null);
@@ -108,75 +105,31 @@ export function AdminWorkspace() {
     };
   }, [filters]);
 
+  // Only the open section is polled, which keeps requests within the API rate limit.
   const refreshAdminData = async () => {
-    const query = new URLSearchParams({
-      dateRange: filters.dateRange,
-      corridor: filters.corridor,
-      status: filters.status,
-      enterprise: filters.enterprise,
-    }).toString();
-    const [overview, router, billing, enterpriseData, corridorData, issueData, auditData, subscriptionData] = await Promise.all([
-      adminFetch('/dashboard'), adminFetch('/transactions/router?limit=25'),
-      adminFetch('/transactions/subscriptions?limit=25'), adminFetch('/enterprises'),
-      adminFetch('/corridors'), adminFetch('/issues'), adminFetch('/audit'),
-      adminFetch(`/subscription-overview?${query}`),
-    ]);
-    setDashboard(overview.data);
-    setSubscriptionOverview(subscriptionData.data);
-    setRouterTransactions(router.data || []);
-    setSubscriptionTransactions({ subscriptions: billing.subscriptions || [], payments: billing.payments || [] });
-    setEnterprises(enterpriseData.data || []);
-    setCorridors(corridorData.data || []);
-    setIssues(issueData.data || {});
-    setAudits(auditData.data || []);
+    try {
+      if (section === 'overview') {
+        const query = new URLSearchParams(filters).toString();
+        const [subscriptions, enterpriseData] = await Promise.all([adminFetch(`/subscription-overview?${query}`), adminFetch('/enterprises')]);
+        setSubscriptionOverview(subscriptions.data);
+        setEnterprises(enterpriseData.data || []);
+      } else if (section === 'router') {
+        const r = await adminFetch(`/transactions/router?limit=25&search=${encodeURIComponent(routerSearch)}`);
+        setRouterTransactions(r.data || []);
+      } else if (section === 'paymentRail' || section === 'fxAnalytics') {
+        setCorridors((await adminFetch('/corridors')).data || []);
+      } else if (section === 'issues') {
+        setIssues((await adminFetch(`/issues?limit=25&search=${encodeURIComponent(issueSearch)}`)).data || {});
+      } else if (section === 'system') {
+        setAudits((await adminFetch('/audit')).data || []);
+      }
+      setError('');
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : 'Unable to load admin data.');
+    }
   };
 
-  useEffect(() => {
-    void (async () => {
-      try {
-        await refreshAdminData();
-      } catch (loadError) {
-        setError(loadError instanceof Error ? loadError.message : 'Unable to load admin data.');
-      }
-    })();
-  }, [filters]);
-
-  // Restart the timer when filters change so it never refreshes with stale values.
-  // 60s keeps this well under the API limit of 300 requests per 15 minutes.
-  useEffect(() => {
-    const interval = window.setInterval(() => {
-      void refreshAdminData().catch(() => undefined);
-    }, 60000);
-    return () => window.clearInterval(interval);
-  }, [filters]);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      void adminFetch(`/clients?limit=25&search=${encodeURIComponent(search)}`).then((r) => setClients(r.data || [])).catch(() => undefined);
-    }, 250);
-    return () => window.clearTimeout(timer);
-  }, [search]);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      void adminFetch(`/transactions/router?limit=25&search=${encodeURIComponent(routerSearch)}`).then((r) => setRouterTransactions(r.data || [])).catch(() => undefined);
-    }, 250);
-    return () => window.clearTimeout(timer);
-  }, [routerSearch]);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      void adminFetch(`/transactions/subscriptions?limit=25&search=${encodeURIComponent(subscriptionSearch)}`).then((r) => setSubscriptionTransactions({ subscriptions: r.subscriptions || [], payments: r.payments || [] })).catch(() => undefined);
-    }, 250);
-    return () => window.clearTimeout(timer);
-  }, [subscriptionSearch]);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      void adminFetch(`/issues?limit=25&search=${encodeURIComponent(issueSearch)}`).then((r) => setIssues(r.data || {})).catch(() => undefined);
-    }, 250);
-    return () => window.clearTimeout(timer);
-  }, [issueSearch]);
+  useLive(refreshAdminData, [section, filters, routerSearch, issueSearch]);
 
   const liveOrDemoKPIs = useMemo<Array<[string, string | number]>>(() => [
     ['Total Registered Enterprises', subscriptionOverview?.totalRegisteredEnterprises ?? 0],
@@ -221,25 +174,42 @@ export function AdminWorkspace() {
           </select>
         </div>
         {section === 'financial' ? (
-          <div className="p-6"><PaymentAdminPanel /></div>
+          <div className="space-y-4 p-6">
+            <h1 className="text-xl font-bold text-white">Financial Performance</h1>
+            <PlatformSummary />
+            <PaymentAdminPanel />
+          </div>
+        ) : section === 'paymentRail' ? (
+          <div className="space-y-4 p-6">
+            <h1 className="text-xl font-bold text-white">Live Rail Spread &amp; SLA Tuner (Real-Time Margin Engine)</h1>
+            <RailTuner corridors={corridors} onChanged={refreshAdminData} />
+          </div>
+        ) : section === 'enterprises' ? (
+          <div className="space-y-4 p-6">
+            <h1 className="text-xl font-bold text-white">Enterprise Management</h1>
+            <ClientAccounts />
+          </div>
+        ) : section === 'fxAnalytics' ? (
+          <div className="space-y-4 p-6">
+            <h1 className="text-xl font-bold text-white">FX &amp; Corridor Analytics</h1>
+            <CorridorManager corridors={corridors} onChanged={refreshAdminData} />
+          </div>
         ) : section === 'overview' ? (
           <Overview kpis={liveOrDemoKPIs} subscriptionOverview={subscriptionOverview} filters={filters} setFilters={setFilters} enterprises={enterprises} />
         ) : (
           <FunctionalSection
             section={section}
             routerTransactions={routerTransactions}
-            subscriptionTransactions={subscriptionTransactions}
-            clients={clients}
             enterprises={enterprises}
             corridors={corridors}
             issues={issues}
             audits={audits}
-            search={section === 'router' ? routerSearch : section === 'subscriptions' ? subscriptionSearch : section === 'issues' ? issueSearch : search}
-            setSearch={section === 'router' ? setRouterSearch : section === 'subscriptions' ? setSubscriptionSearch : section === 'issues' ? setIssueSearch : setSearch}
+            search={section === 'router' ? routerSearch : issueSearch}
+            setSearch={section === 'router' ? setRouterSearch : setIssueSearch}
           />
         )}
       </main>
-      {error && <div className="fixed bottom-3 right-3 max-w-sm rounded border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-700">{error}</div>}
+      {error && <div className="fixed bottom-3 right-3 z-50 max-w-sm"><Notice note={{ text: error, error: true }} onClose={() => setError('')} /></div>}
     </div>
   );
 }
@@ -413,7 +383,7 @@ function OperationalAlerts({ subscriptionOverview }: { subscriptionOverview: any
 }
 
 function FunctionalSection(props: any) {
-  const { section, routerTransactions, subscriptionTransactions, enterprises, corridors, issues, audits, search, setSearch } = props;
+  const { section, routerTransactions, enterprises, corridors, issues, audits, search, setSearch } = props;
   const titles: Record<string, string> = {
     router: 'Transaction Operations',
     subscriptions: 'Subscription Transactions',
@@ -426,18 +396,12 @@ function FunctionalSection(props: any) {
     supplierPartner: 'Supplier & Partner Management',
     savingsAudit: 'Savings & Profit-Split Audit',
   };
-  const searchEnabled = ['router', 'subscriptions', 'issues'].includes(section);
+  const searchEnabled = ['router', 'issues'].includes(section);
   let rows: string[][] = [];
   let headers: string[] = [];
   if (section === 'router') {
     headers = ['Reference', 'Account', 'Corridor', 'Amount', 'Status'];
     rows = routerTransactions.map((row: any) => [row.referenceNumber || '—', row.userId?.email || '—', `${row.sourceCurrency}-${row.targetCurrency}`, `${row.sourceAmount} ${row.sourceCurrency}`, row.status]);
-  } else if (section === 'subscriptions') {
-    headers = ['Payment / Subscription', 'Plan', 'Status', 'Account'];
-    rows = [
-      ...subscriptionTransactions.subscriptions.map((row: any) => [row.providerSubscriptionId || row._id, row.planId, row.status, row.userId?.email || '—']),
-      ...subscriptionTransactions.payments.map((row: any) => [row.providerPaymentId || row.providerTransactionId || row._id, 'Payment', row.status, row.userId?.email || '—']),
-    ];
   } else if (section === 'enterprises') {
     headers = ['Account', 'Company', 'Plan', 'Status'];
     rows = enterprises.map((row: any) => [row.name, row.companyName || '—', row.selectedPlan, row.isActive ? 'Active' : 'Paused']);
@@ -447,8 +411,8 @@ function FunctionalSection(props: any) {
   } else if (section === 'issues') {
     headers = ['Type', 'Reference', 'Status', 'Detail'];
     rows = [
-      ...(issues.failedTransfers || []).map((row: any) => ['Transfer', row.referenceNumber, row.status, row.userId?.email || '—']),
-      ...(issues.failedPayments || []).map((row: any) => ['Payment', row.providerPaymentId || row._id, row.status, row.userId?.email || '—']),
+      ...(issues.failedTransfers || []).map((row: any) => ['Rail transfer', row.referenceNumber, row.status, row.userId?.email || '—']),
+      ...(issues.failedPayments || []).map((row: any) => ['Subscription payment', row.providerPaymentId || row._id, row.status, row.userId?.email || '—']),
       ...(issues.supportTickets || []).map((row: any) => ['Ticket', row.reference, row.status, row.subject]),
     ];
   } else if (section === 'system') {
@@ -472,7 +436,7 @@ function AdminTable({ headers, rows }: { headers: string[]; rows: string[][] }) 
   return (
     <div className="mt-5 overflow-x-auto rounded-xl border border-slate-800 bg-slate-900">
       <table className="w-full min-w-[700px] text-left text-sm">
-        <thead className="bg-slate-800/60 text-slate-400"><tr>{headers.map((header) => <th key={header} className="px-4 py-3 font-medium">{header}</th>)}</tr></thead>
+        <thead className="bg-slate-800/60 text-xs uppercase tracking-wider text-slate-400"><tr>{headers.map((header) => <th key={header} className="px-4 py-3 font-medium">{header}</th>)}</tr></thead>
         <tbody>{rows.length ? rows.map((row, index) => (
           <tr key={index} className="border-t border-slate-800 text-slate-200 hover:bg-slate-800/40">{row.map((cell, cellIndex) => <td key={cellIndex} className="px-4 py-3">{cell || '—'}</td>)}</tr>
         )) : <tr><td colSpan={headers.length} className="px-4 py-8 text-center text-slate-400">No records found.</td></tr>}</tbody>

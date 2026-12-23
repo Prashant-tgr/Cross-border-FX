@@ -33,13 +33,21 @@ export function RouteCard({ route, selected, onSelect }: RouteCardProps) {
 
   return (
     <Pressable
+      disabled={route.isActive === false}
       style={({ pressed }) => [
         styles.card,
         selected && styles.cardSelected,
         pressed && styles.pressed,
+        route.isActive === false && { opacity: 0.6, borderColor: Colors.roseBorder },
       ]}
       onPress={onSelect}
     >
+      {route.isActive === false && (
+        <Text style={{ color: Colors.rose, fontSize: FontSize.xs, marginBottom: Spacing.sm }}>
+          This rail is temporarily disabled by the administrator. It will open again soon.
+        </Text>
+      )}
+
       {/* Top Row */}
       <View style={styles.topRow}>
         <View style={[styles.railBadge, { backgroundColor: `${accent}20`, borderColor: `${accent}50` }]}>

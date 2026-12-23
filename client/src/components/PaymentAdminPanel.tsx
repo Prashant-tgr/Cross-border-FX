@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useLive } from '@/lib/useLive';
 import { fetchPaymentAdminOverview, retryPaymentActivation } from '@/lib/api';
 
 export function PaymentAdminPanel() {
@@ -16,7 +17,7 @@ export function PaymentAdminPanel() {
     }
   };
 
-  useEffect(() => { void load(); }, []);
+  useLive(load, [], 20000);
 
   const retry = async (id: string) => {
     await retryPaymentActivation(id);

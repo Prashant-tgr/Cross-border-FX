@@ -12,7 +12,8 @@
       "distribution": "internal"
     },
     "production": {
-      "autoIncrement": true
+      "autoIncrement": true,
+      "EXPO_PUBLIC_API_URL": "https://api.crossborderfx.cv/api"
     }
   },
   "submit": {

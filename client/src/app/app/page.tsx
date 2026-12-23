@@ -1461,13 +1461,21 @@ export default function DashboardPage() {
                   return (
                     <div
                       key={route.railId}
-                      onClick={() => setSelectedRoute(route)}
-                      className={`relative cursor-pointer rounded-2xl p-5 transition border ${
-                        isSelected
+                      aria-disabled={route.isActive === false}
+                      onClick={() => route.isActive !== false && setSelectedRoute(route)}
+                      className={`relative rounded-2xl p-5 transition border ${
+                        route.isActive === false
+                          ? 'cursor-not-allowed bg-slate-900/40 border-rose-500/40 opacity-70'
+                          : isSelected
                           ? 'bg-slate-900 border-emerald-500 shadow-xl shadow-emerald-950/20 ring-1 ring-emerald-500/50'
-                          : 'bg-slate-900/60 border-slate-800 hover:border-slate-700'
+                          : 'cursor-pointer bg-slate-900/60 border-slate-800 hover:border-slate-700'
                       }`}
                     >
+                      {route.isActive === false && (
+                        <p role="status" className="mb-3 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-300">
+                          This rail is temporarily disabled by the administrator. It will open again soon.
+                        </p>
+                      )}
                       <div className="flex items-center justify-between gap-2 mb-3">
                         <div className="flex items-center gap-2">
                           <span
@@ -1563,7 +1571,7 @@ export default function DashboardPage() {
 
                     <button
                       onClick={handleExecuteTransfer}
-                      disabled={isExecuting}
+                      disabled={isExecuting || selectedRoute?.isActive === false}
                       className="px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 font-semibold text-sm text-slate-950 flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/25 transition disabled:opacity-50"
                     >
                       {isExecuting ? (

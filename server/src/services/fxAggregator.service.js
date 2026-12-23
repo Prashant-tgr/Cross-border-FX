@@ -118,7 +118,10 @@ export const getOrSeedCorridorRates = async (sourceCurrency, targetCurrency) => 
 
   // Add realistic micro-fluctuation (+/- 0.05%)
   const jitter = (Math.random() - 0.5) * 0.001;
-  const currentMidRate = Number((benchmark.midRate * (1 + jitter)).toFixed(5));
+  // Corridors added by an admin have no benchmark, so keep their stored rate.
+  const currentMidRate = !DEFAULT_CORRIDORS[corridorKey] && feed
+    ? feed.midMarketRate
+    : Number((benchmark.midRate * (1 + jitter)).toFixed(5));
 
   const rails = generateRailQuotes(sourceCurrency, targetCurrency, currentMidRate);
 
@@ -133,7 +136,10 @@ export const getOrSeedCorridorRates = async (sourceCurrency, targetCurrency) => 
     });
   } else {
     feed.midMarketRate = currentMidRate;
-    feed.rails = rails;
+    // Refresh rates only. Spread, fees, SLA and the kill switch are admin settings and must survive.
+    feed.rails.forEach((rail) => {
+      rail.exchangeRate = Number((currentMidRate * (1 - rail.spreadBps / 10000)).toFixed(5));
+    });
     feed.lastUpdated = new Date();
     await feed.save();
   }

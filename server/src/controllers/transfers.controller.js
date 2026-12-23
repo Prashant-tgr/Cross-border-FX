@@ -1,3 +1,4 @@
+import { RateFeed } from '../models/RateFeed.js';
 import mongoose from 'mongoose';
 import { Transfer } from '../models/Transfer.js';
 import { Supplier } from '../models/Supplier.js';
@@ -60,6 +61,12 @@ export const executeTransfer = async (req, res, next) => {
     const supplier = await Supplier.findOne({ _id: supplierId, userId: req.user._id });
     if (!supplier) {
       return next(new AppError('Target supplier does not exist or does not belong to your account', 400));
+    }
+
+    const feed = await RateFeed.findOne({ corridor: corridorKey });
+    const selectedRail = feed?.rails.find((rail) => rail.railId === routingDecision?.selectedRailId);
+    if (selectedRail && selectedRail.isActive === false) {
+      return next(new AppError(`${selectedRail.name} is temporarily disabled by the administrator. It will open again soon. Please choose another rail.`, 409));
     }
 
     const referenceNumber = `TRX-${Date.now().toString().slice(-6)}-${Math.floor(1000 + Math.random() * 9000)}`;

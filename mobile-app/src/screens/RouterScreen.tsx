@@ -331,7 +331,7 @@ export default function RouterScreen() {
             <RouteCard
               key={r.railId}
               route={r}
-              selected={selectedRoute?.railId === r.railId}
+              selected={r.isActive !== false && selectedRoute?.railId === r.railId}
               onSelect={() => setSelectedRoute(r)}
             />
           ))}
@@ -396,7 +396,7 @@ export default function RouterScreen() {
           <Pressable
             style={({ pressed }) => [styles.executeBtn, pressed && styles.pressed, executing && styles.disabled]}
             onPress={handleExecute}
-            disabled={executing}
+            disabled={executing || selectedRoute.isActive === false}
           >
             {executing ? (
               <ActivityIndicator color={Colors.text} size="small" />
