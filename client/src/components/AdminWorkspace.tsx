@@ -193,7 +193,7 @@ export function AdminWorkspace() {
     <div className="flex min-h-[calc(100vh-4rem)] w-full bg-slate-950 text-slate-100">
       <aside className="hidden h-[calc(100vh-4rem)] w-[220px] shrink-0 flex-col border-r border-slate-800 bg-slate-900 px-4 py-5 lg:flex">
         <div className="mb-5 text-[18px] font-bold leading-tight text-white">Cross-Border FX</div>
-        <nav className="flex flex-1 flex-col justify-between py-1" aria-label="Admin sections">
+        <nav className="flex flex-col gap-1 overflow-y-auto" aria-label="Admin sections">
           {NAV.map((item) => (
             <button
               key={item.id}
@@ -204,8 +204,8 @@ export function AdminWorkspace() {
                 url.hash = `adminSection=${encodeURIComponent(item.id)}`;
                 window.history.pushState({}, '', url);
               }}
-              className={`text-left text-[13px] font-medium leading-[1.12] transition ${
-                section === item.id ? 'border-l-2 border-emerald-400 pl-2 text-emerald-300' : 'text-slate-300 hover:text-white'
+              className={`rounded-lg border-l-2 px-3 py-2.5 text-left text-[13px] font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                section === item.id ? 'border-emerald-400 bg-emerald-500/10 text-emerald-300' : 'border-transparent text-slate-300 hover:bg-slate-800 hover:text-white'
               }`}
             >
               {item.label}
@@ -215,8 +215,8 @@ export function AdminWorkspace() {
       </aside>
 
       <main className="min-w-0 flex-1 overflow-y-auto bg-slate-950">
-        <div className="md:hidden border-b border-slate-800 bg-slate-900 p-3">
-          <select value={section} onChange={(e) => setSection(e.target.value as Section)} className="w-full rounded border border-slate-400 bg-white px-3 py-2 text-sm">
+        <div className="lg:hidden border-b border-slate-800 bg-slate-900 p-3">
+          <select value={section} onChange={(e) => setSection(e.target.value as Section)} className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-slate-100">
             {NAV.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
           </select>
         </div>
@@ -302,17 +302,17 @@ function Overview({
               <Pie data={paymentStatus} dataKey="value" nameKey="name" cx="48%" cy="50%" outerRadius={65}>
                 {paymentStatus.map((entry: any) => <Cell key={entry.name} fill={entry.color} />)}
               </Pie>
-              <Tooltip />
+              <Tooltip contentStyle={{ backgroundColor: '#0f172a', border: '1px solid #334155' }} itemStyle={{ color: '#e2e8f0' }} labelStyle={{ color: '#e2e8f0' }} />
             </PieChart>
           </ResponsiveContainer>
         </ChartCard>
         <ChartCard title="Monthly Subscription Revenue" height={190}>
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={monthly.map((point: any) => ({ month: point.month, value: point.revenue }))} margin={{ top: 8, right: 8, bottom: 0, left: -18 }}>
-              <CartesianGrid stroke="#e5e7eb" />
+              <CartesianGrid stroke="#1e293b" />
               <XAxis dataKey="month" tick={{ fontSize: 9 }} />
               <YAxis tick={{ fontSize: 9 }} />
-              <Tooltip />
+              <Tooltip contentStyle={{ backgroundColor: '#0f172a', border: '1px solid #334155' }} itemStyle={{ color: '#e2e8f0' }} labelStyle={{ color: '#e2e8f0' }} />
               <Line type="monotone" dataKey="value" stroke="#3b82f6" strokeWidth={2} dot={false} />
             </LineChart>
           </ResponsiveContainer>
@@ -322,7 +322,7 @@ function Overview({
             <BarChart data={(subscriptionOverview?.planDistribution || []).map((item: any) => ({ name: item.plan, value: item.value }))} layout="vertical" margin={{ top: 4, right: 12, bottom: 4, left: 45 }}>
               <XAxis type="number" hide />
               <YAxis type="category" dataKey="name" tick={{ fontSize: 8 }} width={72} />
-              <Tooltip />
+              <Tooltip contentStyle={{ backgroundColor: '#0f172a', border: '1px solid #334155' }} itemStyle={{ color: '#e2e8f0' }} labelStyle={{ color: '#e2e8f0' }} />
               <Bar dataKey="value" fill="#3b82a5" barSize={13} />
             </BarChart>
           </ResponsiveContainer>
@@ -333,7 +333,7 @@ function Overview({
               { name: 'Renewals', value: subscriptionOverview?.renewals || 0 },
               { name: 'Cancellations', value: subscriptionOverview?.cancellations || 0 },
             ]} margin={{ top: 8, right: 8, bottom: 0, left: -18 }}>
-              <CartesianGrid stroke="#e5e7eb" /><XAxis dataKey="name" tick={{ fontSize: 9 }} /><YAxis tick={{ fontSize: 9 }} /><Tooltip />
+              <CartesianGrid stroke="#1e293b" /><XAxis dataKey="name" tick={{ fontSize: 9 }} /><YAxis tick={{ fontSize: 9 }} /><Tooltip contentStyle={{ backgroundColor: '#0f172a', border: '1px solid #334155' }} itemStyle={{ color: '#e2e8f0' }} labelStyle={{ color: '#e2e8f0' }} />
               <Bar dataKey="value" fill="#3b82f6" />
             </BarChart>
           </ResponsiveContainer>
@@ -341,7 +341,7 @@ function Overview({
         <ChartCard title="Monthly New Subscribers" height={170}>
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={monthly.map((point: any) => ({ month: point.month, value: point.subscribers }))} margin={{ top: 8, right: 8, bottom: 0, left: -18 }}>
-              <CartesianGrid stroke="#e5e7eb" /><XAxis dataKey="month" tick={{ fontSize: 9 }} /><YAxis tick={{ fontSize: 9 }} /><Tooltip />
+              <CartesianGrid stroke="#1e293b" /><XAxis dataKey="month" tick={{ fontSize: 9 }} /><YAxis tick={{ fontSize: 9 }} /><Tooltip contentStyle={{ backgroundColor: '#0f172a', border: '1px solid #334155' }} itemStyle={{ color: '#e2e8f0' }} labelStyle={{ color: '#e2e8f0' }} />
               <Line type="monotone" dataKey="value" stroke="#3b82f6" strokeWidth={2} dot={false} />
             </LineChart>
           </ResponsiveContainer>
@@ -354,8 +354,8 @@ function Overview({
 
 function ChartCard({ title, height, children }: { title: string; height: number; children: React.ReactNode }) {
   return (
-    <div className="rounded-sm border border-slate-200 bg-white px-3 pb-3 pt-3">
-      <h2 className="text-[11px] font-bold text-slate-700">{title}</h2>
+    <div className="rounded-xl border border-slate-800 bg-slate-900 px-3 pb-3 pt-3">
+      <h2 className="text-[11px] font-bold text-slate-200">{title}</h2>
       <div style={{ height }}>{children}</div>
     </div>
   );
@@ -397,11 +397,11 @@ function OperationalAlerts({ subscriptionOverview }: { subscriptionOverview: any
     ['Cancellations', String(subscriptionOverview?.cancellations || 0), '#dc2626'],
   ];
   return (
-    <div className="rounded-sm border border-slate-200 bg-white px-4 py-3">
-      <h2 className="mb-2 text-[11px] font-bold text-slate-700">Operational Health & Alerts</h2>
+    <div className="rounded-xl border border-slate-800 bg-slate-900 px-4 py-3">
+      <h2 className="mb-2 text-[11px] font-bold text-slate-200">Operational Health & Alerts</h2>
       <div className="grid gap-2">
         {alerts.map(([label, count, color]) => (
-          <div key={label} className="flex h-8 items-center border border-slate-100 pl-2 text-[9px] text-slate-600">
+          <div key={label} className="flex h-8 items-center rounded border border-slate-800 pl-2 text-[11px] text-slate-300">
             <span className="mr-2 h-5 w-1" style={{ backgroundColor: color }} />
             <span className="flex-1">{label}</span>
             <span className="mr-2 rounded-full px-2 py-1 text-[9px] font-bold text-white" style={{ backgroundColor: color }}>{count}</span>
@@ -457,12 +457,12 @@ function FunctionalSection(props: any) {
   }
   return (
     <div className="p-6">
-      <h1 className="text-xl font-bold text-slate-900">{titles[section] || section}</h1>
+      <h1 className="text-xl font-bold text-white">{titles[section] || section}</h1>
       {searchEnabled && (
-        <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search email or reference / payment / ticket ID" className="mt-5 w-full max-w-xl rounded border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-slate-500" />
+        <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search email or reference / payment / ticket ID" className="mt-5 w-full max-w-xl rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 outline-none focus:border-emerald-500" />
       )}
       {headers.length ? <AdminTable headers={headers} rows={rows} /> : (
-        <div className="mt-6 rounded border border-slate-200 bg-white p-5 text-sm text-slate-500">Operational records for this section are available through the existing admin APIs.</div>
+        <div className="mt-6 rounded-xl border border-slate-800 bg-slate-900 p-5 text-sm text-slate-400">Operational records for this section are available through the existing admin APIs.</div>
       )}
     </div>
   );
@@ -470,11 +470,11 @@ function FunctionalSection(props: any) {
 
 function AdminTable({ headers, rows }: { headers: string[]; rows: string[][] }) {
   return (
-    <div className="mt-5 overflow-x-auto rounded border border-slate-200 bg-white">
+    <div className="mt-5 overflow-x-auto rounded-xl border border-slate-800 bg-slate-900">
       <table className="w-full min-w-[700px] text-left text-sm">
-        <thead className="bg-slate-50 text-slate-500"><tr>{headers.map((header) => <th key={header} className="px-4 py-3 font-medium">{header}</th>)}</tr></thead>
+        <thead className="bg-slate-800/60 text-slate-400"><tr>{headers.map((header) => <th key={header} className="px-4 py-3 font-medium">{header}</th>)}</tr></thead>
         <tbody>{rows.length ? rows.map((row, index) => (
-          <tr key={index} className="border-t border-slate-200 text-slate-700">{row.map((cell, cellIndex) => <td key={cellIndex} className="px-4 py-3">{cell || '—'}</td>)}</tr>
+          <tr key={index} className="border-t border-slate-800 text-slate-200 hover:bg-slate-800/40">{row.map((cell, cellIndex) => <td key={cellIndex} className="px-4 py-3">{cell || '—'}</td>)}</tr>
         )) : <tr><td colSpan={headers.length} className="px-4 py-8 text-center text-slate-400">No records found.</td></tr>}</tbody>
       </table>
     </div>
