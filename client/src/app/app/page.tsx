@@ -49,8 +49,6 @@ import {
   executeTransferApi,
   fetchSubscriptionStatusApi,
   exportTransfersCsvApi,
-  createSupportTicketApi,
-  fetchAdminOverview,
   fetchAdminUsers,
   updateAdminUserPlan,
   updateAdminRailConfig,
@@ -76,6 +74,8 @@ import {
 } from '@/types/fx';
 import { trackGA4Event, trackGA4EventOnce } from '@/lib/analytics';
 import { PaymentAdminPanel } from '@/components/PaymentAdminPanel';
+import { MyRecords } from '@/components/Support';
+import { AdminWorkspace } from '@/components/AdminWorkspace';
 import { PricingOnboardingOverlay } from '@/components/PricingOnboardingOverlay';
 
 const STARTER_DEFAULT_ENTITLEMENTS: PlanEntitlements = {
@@ -161,10 +161,6 @@ export default function DashboardPage() {
   const [customMaxHours, setCustomMaxHours] = useState<number>(24);
   const [customMinReliability, setCustomMinReliability] = useState<number>(99.0);
   const [isExportingCsv, setIsExportingCsv] = useState(false);
-  const [supportSubject, setSupportSubject] = useState('');
-  const [supportMessage, setSupportMessage] = useState('');
-  const [supportSubmitting, setSupportSubmitting] = useState(false);
-  const [supportNotice, setSupportNotice] = useState<string | null>(null);
 
   // Add Supplier Modal States
   const [isAddSupplierModalOpen, setIsAddSupplierModalOpen] = useState(false);
@@ -202,6 +198,18 @@ export default function DashboardPage() {
   const [newCorridorSource, setNewCorridorSource] = useState('USD');
   const [newCorridorTarget, setNewCorridorTarget] = useState('JPY');
   const [newCorridorMid, setNewCorridorMid] = useState(153.25);
+
+  useEffect(() => {
+    const syncTabFromUrl = () => {
+      const tab = new URL(window.location.href).searchParams.get('tab');
+      if (tab && ['router', 'spreads', 'suppliers', 'analytics', 'admin'].includes(tab)) {
+        setActiveTab(tab as typeof activeTab);
+      }
+    };
+    syncTabFromUrl();
+    window.addEventListener('popstate', syncTabFromUrl);
+    return () => window.removeEventListener('popstate', syncTabFromUrl);
+  }, []);
 
   // Auto-scroll up to notification or warning banners when triggered
   useEffect(() => {
@@ -254,8 +262,8 @@ export default function DashboardPage() {
     }
     setSuppliers(supplierData);
     setAnalytics(analyticsData);
-    if (supplierData.length > 0 && !selectedSupplierId) {
-      setSelectedSupplierId(supplierData[0]._id);
+    if (supplierData.length === 0) {
+      setSelectedSupplierId('');
     }
     if (corridorResult.corridors.length > 0) {
       setSelectedAdminCorridor(corridorResult.corridors[0].corridor);
@@ -303,22 +311,6 @@ export default function DashboardPage() {
     }
   }, [selectedAdminCorridor, corridors]);
 
-  // Load admin data when admin tab is activated (only for authenticated admin role)
-  useEffect(() => {
-    if (activeTab === 'admin' && currentUser?.role === 'admin') {
-      async function loadAdminData() {
-        try {
-          const [overview, users] = await Promise.all([fetchAdminOverview(), fetchAdminUsers()]);
-          setAdminOverview(overview);
-          setAdminUsers(users);
-        } catch (err: any) {
-          console.error('Failed to load admin data:', err);
-        }
-      }
-      loadAdminData();
-    }
-  }, [activeTab, currentUser]);
-
   // Update quote on form changes
   useEffect(() => {
     let isCancelled = false;
@@ -346,8 +338,8 @@ export default function DashboardPage() {
             setPlanEntitlements(q.entitlements);
           }
           if (q.routes && q.routes.length > 0) {
-            const recommended = q.routes.find((r) => r.isRecommended) || q.routes[0];
-            setSelectedRoute(recommended);
+            // Nothing is preselected; keep the user's own choice if that rail is still open.
+            setSelectedRoute((prev) => q.routes.find((r) => r.railId === prev?.railId && r.isActive !== false) || null);
           }
           setQuoteCountdown(q.quoteLockEnabled ? q.expiresInSeconds || 120 : 0);
         }
@@ -402,8 +394,8 @@ export default function DashboardPage() {
         setPlanEntitlements(q.entitlements);
       }
       if (q.routes && q.routes.length > 0) {
-        const recommended = q.routes.find((r) => r.isRecommended) || q.routes[0];
-        setSelectedRoute(recommended);
+        // Nothing is preselected; keep the user's own choice if that rail is still open.
+        setSelectedRoute((prev) => q.routes.find((r) => r.railId === prev?.railId && r.isActive !== false) || null);
       }
       setQuoteCountdown(q.quoteLockEnabled ? q.expiresInSeconds || 120 : 0);
       setQuoteRefreshNotice(
@@ -666,40 +658,17 @@ export default function DashboardPage() {
     }
   };
 
-  const handleSubmitSupportTicket = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!currentUser) {
-      setIsAuthModalOpen(true);
-      setAuthError('Please sign in to submit a treasury support request.');
-      return;
-    }
-    if (!supportSubject.trim() || !supportMessage.trim()) return;
-    setSupportSubmitting(true);
-    setSupportNotice(null);
-    try {
-      const ticket = await createSupportTicketApi({
-        subject: supportSubject.trim(),
-        message: supportMessage.trim(),
-      });
-      setSupportSubject('');
-      setSupportMessage('');
-      setSupportNotice(
-        `Ticket ${ticket.reference} submitted under ${
-          ticket.priority === 'priority' ? 'Priority Business Support' : 'Standard Support'
-        } queue.`
-      );
-    } catch (err: unknown) {
-      setPlanBanner({
-        text: err instanceof Error ? err.message : 'Unable to submit support ticket.',
-        isError: true,
-      });
-    } finally {
-      setSupportSubmitting(false);
-    }
+  const [missing, setMissing] = useState<'supplier' | 'rail' | null>(null);
+  const pointTo = (field: 'supplier' | 'rail') => {
+    setMissing(field);
+    const target = document.getElementById(field === 'supplier' ? 'supplier-field' : 'rail-options');
+    target?.scrollIntoView({ behavior: 'smooth', block: field === 'supplier' ? 'center' : 'start' });
+    (target?.querySelector('select, button') as HTMLElement | null)?.focus({ preventScroll: true });
   };
 
   const handleExecuteTransfer = async () => {
-    if (!selectedRoute) return;
+    if (!selectedSupplierId) return pointTo('supplier');
+    if (!selectedRoute) return pointTo('rail');
 
     if (!currentUser) {
       setIsAuthModalOpen(true);
@@ -711,7 +680,7 @@ export default function DashboardPage() {
     setExecutionError(null);
 
     try {
-      const targetSupplier = suppliers.find((s) => s._id === selectedSupplierId) || suppliers[0];
+      const targetSupplier = suppliers.find((s) => s._id === selectedSupplierId);
 
       if (!targetSupplier || !targetSupplier._id || targetSupplier._id === 'sup_1') {
         setIsExecuting(false);
@@ -979,7 +948,11 @@ export default function DashboardPage() {
               <button
                 key={tab.id}
                 onClick={() => {
-                  setActiveTab(tab.id as typeof activeTab);
+                  const nextTab = tab.id as typeof activeTab;
+                  setActiveTab(nextTab);
+                  const url = new URL(window.location.href);
+                  url.searchParams.set('tab', nextTab);
+                  window.history.pushState({}, '', url);
                   setExecutionSuccess(null);
                   setExecutionError(null);
                   setAdminNotification(null);
@@ -1100,6 +1073,9 @@ export default function DashboardPage() {
 
         {/* TAB 1: DYNAMIC REMITTANCE ROUTER */}
         {activeTab === 'router' && (
+          <a href="https://www.exchangerate-api.com" target="_blank" rel="noreferrer" className="block text-xs text-slate-500">Mid-market reference rates (updated daily) by Exchange Rate API. Rail fees and spreads are estimates.</a>
+        )}
+        {activeTab === 'router' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             <div className="lg:col-span-5 space-y-6">
               <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-5">
@@ -1136,6 +1112,8 @@ export default function DashboardPage() {
                       + Add Supplier
                     </button>
                   </div>
+                  <div id="supplier-field" className={missing === 'supplier' && !selectedSupplierId ? 'rounded-xl ring-2 ring-amber-400 p-1' : ''}>
+                  {missing === 'supplier' && !selectedSupplierId && <p role="alert" className="mb-1 text-xs font-semibold text-amber-300">Choose a supplier to continue.</p>}
                   {suppliers.length > 0 ? (
                     <select
                       value={selectedSupplierId}
@@ -1146,6 +1124,7 @@ export default function DashboardPage() {
                       }}
                       className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     >
+                      <option value="">Select a supplier…</option>
                       {suppliers.map((s) => (
                         <option key={s._id} value={s._id}>
                           {s.supplierName} ({s.country} • {s.settlementCurrency})
@@ -1171,6 +1150,7 @@ export default function DashboardPage() {
                       </button>
                     </div>
                   )}
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
@@ -1432,6 +1412,8 @@ export default function DashboardPage() {
 
             <div className="lg:col-span-7 space-y-6">
               <div className="flex items-center justify-between">
+                <div id="rail-options" className="scroll-mt-24" />
+                {missing === 'rail' && !selectedRoute && <p role="alert" className="rounded-lg border border-amber-400 bg-amber-500/10 px-3 py-2 text-sm font-semibold text-amber-300">Choose a payment rail below to continue.</p>}
                 <div>
                   <h2 className="text-base font-semibold text-white flex items-center gap-2">
                     <Layers className="h-4 w-4 text-emerald-400" />
@@ -1461,13 +1443,23 @@ export default function DashboardPage() {
                   return (
                     <div
                       key={route.railId}
-                      onClick={() => setSelectedRoute(route)}
-                      className={`relative cursor-pointer rounded-2xl p-5 transition border ${
-                        isSelected
+                      aria-disabled={route.isActive === false}
+                      tabIndex={0}
+                      onKeyDown={(e) => e.key === 'Enter' && route.isActive !== false && setSelectedRoute(route)}
+                      onClick={() => route.isActive !== false && setSelectedRoute(route)}
+                      className={`relative rounded-2xl p-5 transition border ${
+                        route.isActive === false
+                          ? 'cursor-not-allowed bg-slate-900/40 border-rose-500/40 opacity-70'
+                          : isSelected
                           ? 'bg-slate-900 border-emerald-500 shadow-xl shadow-emerald-950/20 ring-1 ring-emerald-500/50'
-                          : 'bg-slate-900/60 border-slate-800 hover:border-slate-700'
+                          : 'cursor-pointer bg-slate-900/60 border-slate-800 hover:border-slate-700'
                       }`}
                     >
+                      {route.isActive === false && (
+                        <p role="status" className="mb-3 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-300">
+                          This rail is temporarily disabled by the administrator. It will open again soon.
+                        </p>
+                      )}
                       <div className="flex items-center justify-between gap-2 mb-3">
                         <div className="flex items-center gap-2">
                           <span
@@ -1548,6 +1540,15 @@ export default function DashboardPage() {
                 })}
               </div>
 
+              {!selectedRoute && (
+                <button
+                  type="button"
+                  onClick={handleExecuteTransfer}
+                  className="w-full rounded-xl bg-slate-800 border border-slate-700 px-6 py-3 text-sm font-semibold text-slate-200"
+                >
+                  Execute Transfer to Supplier
+                </button>
+              )}
               {selectedRoute && (
                 <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
                   <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3">
@@ -1563,7 +1564,7 @@ export default function DashboardPage() {
 
                     <button
                       onClick={handleExecuteTransfer}
-                      disabled={isExecuting}
+                      disabled={isExecuting || selectedRoute?.isActive === false}
                       className="px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 font-semibold text-sm text-slate-950 flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/25 transition disabled:opacity-50"
                     >
                       {isExecuting ? (
@@ -1917,7 +1918,7 @@ export default function DashboardPage() {
             )}
 
             {/* Plan Allocation & Payment Support Desk */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div className="grid grid-cols-1 gap-5">
               <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-semibold text-white">Workspace Entitlements Summary</h3>
@@ -1952,49 +1953,8 @@ export default function DashboardPage() {
                 </p>
               </div>
 
-              <form onSubmit={handleSubmitSupportTicket} className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-white">Treasury & Billing Support</h3>
-                  <span
-                    className={`text-[10px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded-full border ${
-                      planEntitlements.supportTier === 'priority'
-                        ? 'border-cyan-400/40 bg-cyan-500/15 text-cyan-300'
-                        : 'border-slate-700 bg-slate-800 text-slate-300'
-                    }`}
-                  >
-                    {planEntitlements.supportTier === 'priority' ? 'Priority Queue' : 'Standard Queue'}
-                  </span>
-                </div>
-                {supportNotice && (
-                  <p className="text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-lg px-3 py-2">
-                    {supportNotice}
-                  </p>
-                )}
-                <input
-                  type="text"
-                  required
-                  value={supportSubject}
-                  onChange={(e) => setSupportSubject(e.target.value)}
-                  placeholder="Subject (e.g. Corridor or invoice query)"
-                  className="w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                />
-                <textarea
-                  rows={2}
-                  required
-                  value={supportMessage}
-                  onChange={(e) => setSupportMessage(e.target.value)}
-                  placeholder="Describe your request..."
-                  className="w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                />
-                <button
-                  type="submit"
-                  disabled={supportSubmitting}
-                  className="rounded-xl bg-slate-800 border border-slate-700 hover:border-emerald-500/40 px-3.5 py-2 text-xs font-semibold text-white transition disabled:opacity-50"
-                >
-                  {supportSubmitting ? 'Submitting…' : 'Submit Support Request'}
-                </button>
-              </form>
             </div>
+            {currentUser && <MyRecords />}
           </div>
         )}
 
@@ -2034,6 +1994,10 @@ export default function DashboardPage() {
         )}
 
         {activeTab === 'admin' && currentUser?.role === 'admin' && (
+          <AdminWorkspace />
+        )}
+
+        {activeTab === 'admin' && currentUser?.role === 'admin' && false && (
           <div className="space-y-8 animate-in fade-in">
             <PaymentAdminPanel />
             {/* Admin Header */}
@@ -2055,39 +2019,39 @@ export default function DashboardPage() {
                 <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg">
                   <p className="text-xs text-slate-400">Total Platform Revenue (Run-rate)</p>
                   <p className="text-2xl font-bold font-mono text-purple-400 mt-1">
-                    ${adminOverview.totalPlatformRevenueUSD.toLocaleString()}
+                    ${adminOverview!.totalPlatformRevenueUSD.toLocaleString()}
                   </p>
                   <p className="text-[11px] text-slate-500 mt-1">
-                    ${adminOverview.monthlyRetainerRunRate.toLocaleString()} Retainers + ${adminOverview.totalProfitSplitEarned.toLocaleString()} Profit Splits
+                    ${adminOverview!.monthlyRetainerRunRate.toLocaleString()} Retainers + ${adminOverview!.totalProfitSplitEarned.toLocaleString()} Profit Splits
                   </p>
                 </div>
 
                 <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg">
                   <p className="text-xs text-slate-400">Total Commercial Volume Routed</p>
                   <p className="text-2xl font-bold font-mono text-emerald-400 mt-1">
-                    ${adminOverview.totalVolumeUSD.toLocaleString()}
+                    ${adminOverview!.totalVolumeUSD.toLocaleString()}
                   </p>
-                  <p className="text-[11px] text-slate-500 mt-1">{adminOverview.totalTransfers} cross-border transactions</p>
+                  <p className="text-[11px] text-slate-500 mt-1">{adminOverview!.totalTransfers} cross-border transactions</p>
                 </div>
 
                 <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg">
                   <p className="text-xs text-slate-400">Corporate Enterprise Accounts</p>
                   <p className="text-2xl font-bold font-mono text-cyan-400 mt-1">
-                    {adminOverview.totalUsers} Active
+                    {adminOverview!.totalUsers} Active
                   </p>
                   <p className="text-[11px] text-slate-500 mt-1">
-                    {adminOverview.retainerClientsCount} on $2k Retainer • {adminOverview.bpsClientsCount} on Profit Split
+                    {adminOverview!.retainerClientsCount} on $2k Retainer • {adminOverview!.bpsClientsCount} on Profit Split
                   </p>
                 </div>
 
                 <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg">
                   <p className="text-xs text-slate-400">Active Corridors & System Health</p>
                   <p className="text-2xl font-bold font-mono text-white mt-1">
-                    {adminOverview.activeCorridorsCount} Corridors
+                    {adminOverview!.activeCorridorsCount} Corridors
                   </p>
                   <p className="text-[11px] text-emerald-400 mt-1 flex items-center gap-1">
                     <Server className="h-3 w-3" />
-                    Status: {adminOverview.systemHealth.status} (RAM: {adminOverview.systemHealth.memoryRssMb}MB)
+                    Status: {adminOverview!.systemHealth.status} (RAM: {adminOverview!.systemHealth.memoryRssMb}MB)
                   </p>
                 </div>
               </div>

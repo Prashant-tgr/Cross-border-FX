@@ -1,3 +1,4 @@
+import { fetchMidRate } from './rates.service.js';
 import { RateFeed } from '../models/RateFeed.js';
 
 // Base mid-market benchmarks
@@ -116,9 +117,9 @@ export const getOrSeedCorridorRates = async (sourceCurrency, targetCurrency) => 
     baseSwiftSpreadBps: 250,
   };
 
-  // Add realistic micro-fluctuation (+/- 0.05%)
-  const jitter = (Math.random() - 0.5) * 0.001;
-  const currentMidRate = Number((benchmark.midRate * (1 + jitter)).toFixed(5));
+  // Real reference rate first; otherwise the last stored rate, then the built-in sample.
+  const liveRate = await fetchMidRate(sourceCurrency.toUpperCase(), targetCurrency.toUpperCase());
+  const currentMidRate = liveRate || feed?.midMarketRate || benchmark.midRate;
 
   const rails = generateRailQuotes(sourceCurrency, targetCurrency, currentMidRate);
 
@@ -133,7 +134,10 @@ export const getOrSeedCorridorRates = async (sourceCurrency, targetCurrency) => 
     });
   } else {
     feed.midMarketRate = currentMidRate;
-    feed.rails = rails;
+    // Refresh rates only. Spread, fees, SLA and the kill switch are admin settings and must survive.
+    feed.rails.forEach((rail) => {
+      rail.exchangeRate = Number((currentMidRate * (1 - rail.spreadBps / 10000)).toFixed(5));
+    });
     feed.lastUpdated = new Date();
     await feed.save();
   }

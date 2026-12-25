@@ -16,7 +16,8 @@ export const attachSubscriptionEntitlements = async (req, res, next) => {
 
     const subscription = await findEffectiveUserSubscription(Subscription, req.user._id);
     req.subscription = subscription;
-    req.entitlements = entitlementsForSubscription(subscription);
+    req.entitlements =
+      req.user.role === 'admin' ? getEntitlementsForPlan('enterprise') : entitlementsForSubscription(subscription);
     next();
   } catch (error) {
     next(error);
@@ -26,7 +27,8 @@ export const attachSubscriptionEntitlements = async (req, res, next) => {
 export const requirePaidSubscription = async (req, res, next) => {
   try {
     const subscription = await findEffectiveUserSubscription(Subscription, req.user._id);
-    const entitlements = entitlementsForSubscription(subscription);
+    const entitlements =
+      req.user.role === 'admin' ? getEntitlementsForPlan('enterprise') : entitlementsForSubscription(subscription);
     if (!entitlements.paidAccess) return next(new AppError('An active paid subscription is required.', 403));
     req.subscription = subscription;
     req.entitlements = entitlements;

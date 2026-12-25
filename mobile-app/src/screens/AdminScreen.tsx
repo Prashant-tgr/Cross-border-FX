@@ -1,351 +1,392 @@
-// ─────────────────────────────────────────────────────────────────
-// Screen 6: Admin Control Center
-// Migrated from: TAB 5 in page.tsx
-// Security: role check enforced BEFORE any data fetch
-// Non-admin users see a 403 barrier — same as web version
-// ─────────────────────────────────────────────────────────────────
-import React, { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  ScrollView,
-  FlatList,
-  Pressable,
-  StyleSheet,
-  ActivityIndicator,
-  Alert,
-} from 'react-native';
+// Admin Control Center: mirrors the web admin workspace sections.
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { View, Text, ScrollView, Pressable, StyleSheet, Alert, TextInput, AppState } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
-import { fetchAdminOverview, fetchAdminUsers, updateAdminUserPlan, fetchPaymentAdminOverview, retryPaymentActivation } from '../lib/api';
-import type { AdminOverview, AdminUser } from '../types/fx';
+import {
+  API_BASE_URL, fetchAdminOverview, fetchAdminUsers, updateAdminUserPlan, fetchPaymentAdminOverview,
+  retryPaymentActivation, fetchAdminRouterTransactions, fetchAdminCorridors,
+  fetchAdminIssues, fetchAdminAudit, updateAdminRailConfig, createAdminCorridor,
+} from '../lib/api';
+import { storage } from '../lib/storage';
+import { AdminTickets } from '../components/Support';
 import { StatCard } from '../components/StatCard';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '../constants/theme';
 
-function AccessDeniedScreen() {
+const SECTIONS = [
+  ['overview', 'Business Overview'], ['transferOverview', 'Transfer Overview'], ['router', 'Transaction Operations'], ['paymentRail', 'Live Rail Spread & SLA Tuner'],
+  ['enterprises', 'Enterprise Management'], ['financial', 'Financial Performance'], ['fxAnalytics', 'FX & Corridor Analytics'],
+  ['issues', 'Exceptions & Risk Monitoring'], ['system', 'System & Administration'],
+  ['supplierPartner', 'Supplier & Partner Management'],
+] as const;
+type Section = (typeof SECTIONS)[number][0];
+
+const money = (v: unknown) => `$${Number(v || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+const text = (e: unknown) => (e instanceof Error ? e.message : 'Request failed.');
+
+async function fetchSubscriptionOverview(filters: Record<string, string>) {
+  const token = await storage.getToken();
+  const res = await fetch(`${API_BASE_URL}/admin/subscription-overview?${new URLSearchParams(filters).toString()}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const json = await res.json();
+  if (!res.ok) throw new Error(json.message || 'Unable to load subscription data.');
+  return json.data;
+}
+
+async function fetchTransferAnalytics(filters: Record<string, string>) {
+  const token = await storage.getToken();
+  const res = await fetch(`${API_BASE_URL}/admin/transfer-analytics?${new URLSearchParams(filters).toString()}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const json = await res.json();
+  if (!res.ok) throw new Error(json.message || 'Unable to load transfer analytics.');
+  return json.data;
+}
+
+// Loads now and every `ms` while the app is in the foreground. Stale responses are ignored.
+function useLive(load: () => Promise<any>, key: string, ms = 15000) {
+  const [state, setState] = useState<{ key: string; data?: any; error?: string }>({ key });
+  const latest = useRef(load);
+  latest.current = load;
+  const current = useRef(key);
+  current.current = key;
+  const refresh = useCallback(async () => {
+    const asked = current.current;
+    try {
+      const data = await latest.current();
+      if (asked === current.current) setState({ key: asked, data });
+    } catch (e) {
+      if (asked === current.current) setState((s) => ({ key: asked, data: s.key === asked ? s.data : undefined, error: text(e) }));
+    }
+  }, []);
+  useEffect(() => {
+    const first = setTimeout(refresh, 250);
+    const timer = setInterval(() => { if (AppState.currentState === 'active') void refresh(); }, ms);
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') void refresh(); });
+    return () => { clearTimeout(first); clearInterval(timer); sub.remove(); };
+  }, [key, ms, refresh]);
+  return { data: state.key === key ? state.data : undefined, error: state.key === key ? state.error : undefined, refresh };
+}
+
+function Chips({ value, onChange, options }: { value: string; onChange: (v: string) => void; options: ReadonlyArray<readonly [string, string]> }) {
   return (
-    <View style={styles.deniedContainer}>
-      <View style={styles.deniedIcon}>
-        <Ionicons name="shield-outline" size={40} color={Colors.rose} />
-      </View>
-      <Text style={styles.deniedTitle}>403 Forbidden · Access Denied</Text>
-      <Text style={styles.deniedDesc}>
-        The Admin Control Center is restricted to authorized platform operators with role{' '}
-        <Text style={styles.deniedCode}>admin</Text>. Please sign in with administrator credentials.
-      </Text>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+      {options.map(([id, label]) => (
+        <Pressable key={id} onPress={() => onChange(id)} style={[styles.chip, value === id && styles.chipOn]}>
+          <Text style={[styles.muted, value === id && { color: Colors.emeraldLight }]}>{label}</Text>
+        </Pressable>
+      ))}
+    </ScrollView>
+  );
+}
+
+function Stats({ items }: { items: Array<[string, string | number]> }) {
+  const colors = [Colors.purple, Colors.emerald, Colors.cyan, Colors.amber];
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm }}>
+      {items.map(([label, value], i) => (
+        <View key={label} style={{ flexBasis: '47%', flexGrow: 1 }}>
+          <StatCard label={label} value={`${value ?? 0}`} accentColor={colors[i % 4]} />
+        </View>
+      ))}
     </View>
   );
 }
 
-function UserRow({ user, onToggle }: { user: AdminUser; onToggle: () => void }) {
-  const roleColor = user.role === 'admin' ? Colors.purple : Colors.emerald;
+function Bars({ title, rows }: { title: string; rows: Array<[string, number]> }) {
+  const max = Math.max(1, ...rows.map(([, v]) => v));
   return (
-    <View style={styles.userRow}>
-      <View style={styles.userAvatar}>
-        <Text style={[styles.userAvatarText, { color: roleColor }]}>
-          {user.name.charAt(0)}
-        </Text>
+    <Card title={title} lines={rows.length ? [] : ['No data for these filters.']}>
+      {rows.map(([label, value]) => (
+        <View key={label}>
+          <Text style={styles.muted}>{label}: {value.toLocaleString()}</Text>
+          <View style={{ height: 6, width: `${(value / max) * 100}%`, backgroundColor: Colors.emerald, borderRadius: 3 }} />
+        </View>
+      ))}
+    </Card>
+  );
+}
+
+function Card({ title, lines, children }: { title: string; lines: string[]; children?: React.ReactNode }) {
+  return (
+    <View style={styles.card}>
+      <Text style={styles.title}>{title}</Text>
+      {lines.map((line, i) => <Text key={i} style={styles.muted}>{line}</Text>)}
+      {children}
+    </View>
+  );
+}
+
+function Button({ label, onPress, color = '#7c3aed', disabled }: { label: string; onPress: () => void; color?: string; disabled?: boolean }) {
+  return (
+    <Pressable disabled={disabled} onPress={onPress} accessibilityRole="button" style={({ pressed }) => [styles.button, { borderColor: color, backgroundColor: color, opacity: disabled ? 0.4 : pressed ? 0.7 : 1 }]}>
+      <Text style={{ color: '#ffffff', fontSize: FontSize.xs, fontWeight: FontWeight.bold }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+// Same toggle pill as the web kill switch: shows the status and is tappable.
+function Switch({ on, label, onPress }: { on: boolean; label: string; onPress: () => void }) {
+  const color = on ? Colors.emerald : Colors.rose;
+  return (
+    <Pressable accessibilityRole="switch" accessibilityState={{ checked: on }} onPress={onPress}
+      style={({ pressed }) => [styles.button, { flexDirection: 'row', alignItems: 'center', gap: 6, borderColor: on ? Colors.emeraldBorder : Colors.roseBorder, backgroundColor: on ? Colors.emeraldBg : Colors.roseBg, opacity: pressed ? 0.7 : 1 }]}>
+      <Ionicons name={on ? 'toggle' : 'toggle-outline'} size={18} color={color} />
+      <Text style={{ color, fontSize: FontSize.xs, fontWeight: FontWeight.bold }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function Input(props: React.ComponentProps<typeof TextInput>) {
+  return <TextInput placeholderTextColor={Colors.textDim} autoCapitalize="none" {...props} style={[styles.input, props.style]} />;
+}
+
+function confirm(message: string, action: () => Promise<unknown>, done: () => Promise<void>) {
+  Alert.alert('Admin Control', message, [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Confirm', onPress: async () => {
+      try { await action(); await done(); } catch (e) { Alert.alert('Admin Action Failed', text(e)); }
+    } },
+  ]);
+}
+
+function Rail({ corridor, rail, done }: { corridor: string; rail: any; done: () => Promise<void> }) {
+  const [draft, setDraft] = useState<Record<string, any>>({});
+  const next = { ...rail, ...draft };
+  const save = () => confirm(`Apply changes to ${rail.name} on ${corridor}?`, () => updateAdminRailConfig({
+    corridor, railId: rail.railId, spreadBps: Number(next.spreadBps), fixedFee: Number(next.fixedFee),
+    percentageFee: Number(next.percentageFee), estimatedHours: Number(next.estimatedHours), isActive: Boolean(next.isActive),
+  }), async () => { await done(); setDraft({}); });
+  return (
+    <Card title={rail.name} lines={[rail.railType]}>
+      <View style={styles.row}>
+        {([['spreadBps', 'Spread bps'], ['fixedFee', 'Fee $'], ['estimatedHours', 'SLA h']] as const).map(([key, label]) => (
+          <View key={key} style={{ flex: 1 }}>
+            <Text style={styles.muted}>{label}</Text>
+            <Input keyboardType="decimal-pad" value={String(next[key])} onChangeText={(v) => setDraft((d) => ({ ...d, [key]: v }))} />
+          </View>
+        ))}
       </View>
-      <View style={styles.userInfo}>
-        <Text style={styles.userName} numberOfLines={1}>{user.name}</Text>
-        <Text style={styles.userEmail} numberOfLines={1}>{user.email}</Text>
-        <Text style={[styles.userRole, { color: roleColor }]}>
-          {user.role.replace('_', ' ')} · {user.pricingPlan.replace('_', ' ')}
-        </Text>
+      <View style={styles.row}>
+        <Switch on={Boolean(next.isActive)} label={next.isActive ? 'Active Rail' : 'Disabled'} onPress={() => setDraft((d) => ({ ...d, isActive: !next.isActive }))} />
+        <Button label="Save" disabled={!Object.keys(draft).length} onPress={save} />
       </View>
-      <Pressable
-        style={[styles.toggleBtn, { borderColor: user.isActive ? Colors.emeraldBorder : Colors.roseBorder, backgroundColor: user.isActive ? Colors.emeraldBg : Colors.roseBg }]}
-        onPress={onToggle}
-      >
-        <Text style={{ fontSize: FontSize.xs, fontWeight: FontWeight.bold, color: user.isActive ? Colors.emerald : Colors.rose }}>
-          {user.isActive ? 'Active' : 'Paused'}
-        </Text>
-      </Pressable>
+    </Card>
+  );
+}
+
+function AccessDeniedScreen() {
+  return (
+    <View style={styles.deniedContainer}>
+      <Ionicons name="shield-outline" size={40} color={Colors.rose} />
+      <Text style={styles.heading}>403 Forbidden · Access Denied</Text>
+      <Text style={styles.muted}>
+        The Admin Control Center is restricted to authorized platform operators with role{' '}
+        <Text style={{ color: Colors.rose }}>admin</Text>. Please sign in with administrator credentials.
+      </Text>
     </View>
   );
 }
 
 export default function AdminScreen() {
   const { user } = useAuth();
-  const [overview, setOverview] = useState<AdminOverview | null>(null);
-  const [users, setUsers] = useState<AdminUser[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [paymentData, setPaymentData] = useState<any>(null);
+  const [section, setSection] = useState<Section>('overview');
+  if (user?.role !== 'admin') return <AccessDeniedScreen />;
+  return (
+    <View style={styles.screen}>
+      <View style={{ padding: Spacing.sm }}><Chips value={section} onChange={(v) => setSection(v as Section)} options={SECTIONS} /></View>
+      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+        <SectionView key={section} section={section} />
+      </ScrollView>
+    </View>
+  );
+}
 
-  // Role gate — load data only if admin
-  useEffect(() => {
-    if (user?.role !== 'admin') {
-      setLoading(false);
-      return;
+function SectionView({ section }: { section: Section }) {
+  const [search, setSearch] = useState('');
+  const [filters, setFilters] = useState({ dateRange: 'all', corridor: 'all', status: 'all', enterprise: 'all' });
+  const [tf, setTf] = useState({ dateRange: 'all', corridor: 'all', status: 'all', enterprise: 'all' });
+  const [picked, setPicked] = useState('USD-EUR');
+  const [form, setForm] = useState({ source: 'USD', target: '', rate: '' });
+
+  const { data, error, refresh } = useLive(async () => {
+    switch (section) {
+      case 'overview': return fetchSubscriptionOverview(filters);
+      case 'transferOverview': return fetchTransferAnalytics(tf);
+      case 'router': return fetchAdminRouterTransactions(25, search);
+      case 'paymentRail':
+      case 'fxAnalytics': return fetchAdminCorridors();
+      case 'enterprises': return fetchAdminUsers();
+      case 'financial': {
+        const [platform, subs, ops] = await Promise.all([fetchAdminOverview(), fetchSubscriptionOverview({}), fetchPaymentAdminOverview()]);
+        return { platform, subs, ops };
+      }
+      case 'issues': return fetchAdminIssues(search);
+      case 'system': return fetchAdminAudit();
+      default: return null;
     }
-    Promise.all([fetchAdminOverview(), fetchAdminUsers(), fetchPaymentAdminOverview()])
-      .then(([ov, us, payments]) => { setOverview(ov); setUsers(us); setPaymentData(payments); })
-      .catch((err: Error) => setError(err.message))
-      .finally(() => setLoading(false));
-  }, [user]);
+  }, `${section}|${search}|${JSON.stringify(filters)}|${JSON.stringify(tf)}`, section === 'financial' ? 20000 : 15000);
 
-  // Hard guard — no admin, no view
-  if (user?.role !== 'admin') {
-    return <AccessDeniedScreen />;
+  const filter = (key: keyof typeof filters, options: ReadonlyArray<readonly [string, string]>) => (
+    <Chips value={filters[key]} onChange={(v) => setFilters((f) => ({ ...f, [key]: v }))} options={options} />
+  );
+
+  let body: React.ReactNode = <Text style={styles.muted}>Loading…</Text>;
+  if (section === 'supplierPartner') {
+    body = <Text style={styles.muted}>Supplier and partner records are not built yet.</Text>;
+  } else if (data) {
+    if (section === 'transferOverview') {
+      const k = data.kpis;
+      body = (
+        <>
+          {([['dateRange', [['all', 'All time'], ['7d', '7 days'], ['30d', '30 days'], ['90d', '90 days'], ['1y', '1 year']]],
+            ['corridor', [['all', 'All corridors'], ...data.options.corridors.map((c: string) => [c, c])]],
+            ['status', [['all', 'All statuses'], ['SETTLED', 'Settled'], ['IN_CLEARING', 'In clearing'], ['FAILED', 'Failed']]],
+            ['enterprise', [['all', 'All enterprises'], ...data.options.enterprises.map((e: any) => [e.id, e.name])]]] as Array<[keyof typeof tf, Array<[string, string]>]>).map(([name, options]) => (
+            <Chips key={name} value={tf[name]} onChange={(v) => setTf((f) => ({ ...f, [name]: v }))} options={options} />
+          ))}
+          <Stats items={[['Total Enterprises', k.totalEnterprises], ['Active Enterprises', k.activeEnterprises], ['Total Transactions', k.totalTransactions], ['Executed Transactions', k.successfulTransactions],
+            ['Volume (USD)', money(k.volumeUSD)], ['Revenue (USD)', money(k.revenueUSD)], ['Savings (USD)', money(k.savingsUSD)], ['Active Corridors', k.activeCorridors]]} />
+          <Bars title="Transaction Status" rows={data.statusBreakdown.map((r: any) => [r.name, r.value])} />
+          <Bars title="Volume Trend (USD)" rows={data.monthly.map((m: any) => [m.month, m.volume])} />
+          <Bars title="Top Corridors (USD)" rows={data.topCorridors.map((c: any) => [c.name, c.volume])} />
+          <Bars title="Monthly Revenue (USD)" rows={data.monthly.map((m: any) => [m.month, m.revenue])} />
+          <Bars title="Customer Savings (USD)" rows={data.monthly.map((m: any) => [m.month, m.savings])} />
+          <Bars title="Operational Health & Alerts" rows={[['In clearing', data.health.inClearing], ['Failed', data.health.failed], ['Past delivery estimate', data.health.slaOverdue], ['Disabled rails', data.health.disabledRails]]} />
+          {data.unconvertedCurrencies.length > 0 && <Text style={styles.muted}>No rate for {data.unconvertedCurrencies.join(', ')}; excluded from USD totals.</Text>}
+        </>
+      );
+    } else if (section === 'overview') {
+      body = (
+        <>
+          <Stats items={[
+            ['Registered Enterprises', data.totalRegisteredEnterprises], ['Active Enterprises', data.activeEnterprises],
+            ['Total Subscribers', data.totalSubscribers], ['Active Paid Subscriptions', data.activePaidSubscriptions],
+            ['Subscription Revenue', money(data.grossRevenue)], ['MRR', money(data.mrr)],
+            ['Successful Payments', data.successfulPayments], ['Failed Payments', data.failedPayments],
+          ]} />
+          <Card title="Payment status" lines={(data.paymentStatus || []).map((p: any) => `${p.name}: ${p.value}`)} />
+          <Card title="Plan distribution" lines={(data.planDistribution || []).map((p: any) => `${p.plan}: ${p.value}`)} />
+          <Card title="Renewals and cancellations" lines={[`Renewals: ${data.renewals || 0}`, `Cancellations: ${data.cancellations || 0}`]} />
+        </>
+      );
+    } else if (section === 'router') {
+      body = data.map((r: any) => <Card key={r._id} title={`${r.referenceNumber} · ${r.status}`} lines={[`${r.sourceCurrency}-${r.targetCurrency} · ${r.sourceAmount} ${r.sourceCurrency}`, r.userId?.email || 'Unknown account']} />);
+    } else if (section === 'paymentRail') {
+      const feed = data.find((c: any) => c.corridor === picked) || data[0];
+      body = feed && (
+        <>
+          <Chips value={feed.corridor} onChange={setPicked} options={data.map((c: any) => [c.corridor, c.corridor] as const)} />
+          <Stats items={[['Active Rails', `${feed.rails.filter((r: any) => r.isActive).length} / ${feed.rails.length}`], ['Mid-rate', feed.midMarketRate]]} />
+          {feed.rails.map((rail: any) => <Rail key={`${feed.corridor}:${rail.railId}`} corridor={feed.corridor} rail={rail} done={refresh} />)}
+        </>
+      );
+    } else if (section === 'fxAnalytics') {
+      const valid = /^[A-Z]{3}$/.test(form.source) && /^[A-Z]{3}$/.test(form.target) && form.source !== form.target && Number(form.rate) > 0;
+      body = (
+        <>
+          <Card title="Provision New Currency Corridor" lines={[]}>
+            <View style={styles.row}>
+              {([['source', 'Source'], ['target', 'Target'], ['rate', 'Mid-rate']] as const).map(([key, label]) => (
+                <Input key={key} style={{ flex: 1 }} placeholder={label} keyboardType={key === 'rate' ? 'decimal-pad' : 'default'} value={form[key]} onChangeText={(v) => setForm((f) => ({ ...f, [key]: v.toUpperCase() }))} />
+              ))}
+            </View>
+            <Button label="Provision Corridor Rails" disabled={!valid} onPress={() => confirm(`Create ${form.source}-${form.target}?`,
+              () => createAdminCorridor({ sourceCurrency: form.source, targetCurrency: form.target, midMarketRate: Number(form.rate) }),
+              async () => { setForm({ source: 'USD', target: '', rate: '' }); await refresh(); })} />
+          </Card>
+          {data.map((c: any) => <Card key={c.corridor} title={c.corridor} lines={[`Mid ${c.midMarketRate} · ${c.rails.filter((r: any) => r.isActive).length}/${c.rails.length} rails active`]} />)}
+        </>
+      );
+    } else if (section === 'enterprises') {
+      const shown = data.filter((u: any) => `${u.companyName} ${u.name} ${u.email}`.toLowerCase().includes(search.toLowerCase()));
+      body = (
+        <>
+          <Stats items={[['Accounts', data.length], ['Active', data.filter((u: any) => u.isActive).length]]} />
+          {shown.map((u: any) => {
+            const retainer = u.pricingPlan === 'fixed_retainer';
+            return (
+              <Card key={u._id} title={u.companyName || u.name} lines={[u.email, `${u.role.replace('_', ' ')} · ${retainer ? '$2,000/mo retainer' : `${u.basisPointSplitRate || 20}% profit split`}`]}>
+                <View style={styles.row}>
+                  <Button label={retainer ? 'Switch to split' : 'Switch to retainer'} onPress={() => confirm(`Change the billing model for ${u.email}?`,
+                    () => updateAdminUserPlan(u._id, { pricingPlan: retainer ? 'basis_point_split' : 'fixed_retainer' }), refresh)} />
+                  <Switch on={Boolean(u.isActive)} label={u.isActive ? 'Active' : 'Paused'} onPress={() => confirm(`${u.isActive ? 'Pause' : 'Activate'} ${u.email}?`,
+                    () => updateAdminUserPlan(u._id, { isActive: !u.isActive }), refresh)} />
+                </View>
+              </Card>
+            );
+          })}
+        </>
+      );
+    } else if (section === 'financial') {
+      const { platform, subs, ops } = data;
+      body = (
+        <>
+          <Text style={styles.title}>Platform and rail transfers</Text>
+          <Stats items={[['Rail Revenue (Profit Split)', money(platform.totalPlatformRevenueUSD)], ['Executed Volume', money(platform.totalVolumeUSD)],
+            ['Corporate Accounts', platform.totalUsers], ['Active Corridors', platform.activeCorridorsCount],
+            ['Executed Transfers', platform.totalTransfers], ['In Clearing', platform.pendingTransfers ?? 0]]} />
+          <Text style={styles.title}>Subscription and plan payments</Text>
+          <Stats items={[['Subscription Revenue', money(subs.grossRevenue)], ['MRR', money(subs.mrr)],
+            ['Successful Payments', subs.successfulPayments], ['Failed Payments', subs.failedPayments]]} />
+          <Card title="Payment operations" lines={[`Subscriptions: ${ops.subscriptions?.length || 0} · Payments: ${ops.payments?.length || 0}`,
+            `Webhook failures: ${ops.webhookFailures?.length || 0} · Support tickets: ${ops.supportTickets?.length || 0}`]} />
+          {(ops.subscriptions || []).filter((s: any) => ['failed', 'activation_pending'].includes(s.status)).map((s: any) => (
+            <Card key={s._id} title={`${s.planId} · ${s.status}`} lines={[]}>
+              <Button label="Retry activation" color={Colors.emerald} onPress={() => confirm('Retry this activation?', () => retryPaymentActivation(s._id), refresh)} />
+            </Card>
+          ))}
+        </>
+      );
+    } else if (section === 'issues') {
+      const rows = [
+        ...(data.failedTransfers || []).map((r: any) => [r._id, `Rail transfer ${r.referenceNumber}`, r.status]),
+        ...(data.failedPayments || []).map((r: any) => [r._id, `Subscription payment ${r.providerPaymentId || r._id}`, r.status]),
+        ...(data.failedWebhooks || []).map((r: any) => [r._id, `Webhook ${r.eventType}`, r.status]),
+      ];
+      body = (
+        <>
+          {rows.length ? rows.map(([id, title, status]) => <Card key={id} title={title} lines={[status]} />) : <Text style={styles.muted}>No system errors.</Text>}
+          <AdminTickets />
+        </>
+      );
+    } else if (section === 'system') {
+      body = data.map((r: any) => <Card key={r._id} title={r.action} lines={[`${r.targetType}:${r.targetId}`, `${r.actorId?.email || 'Unknown'} · ${new Date(r.createdAt).toLocaleString()}`]} />);
+
+    }
   }
-
-  if (loading) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator color={Colors.purple} />
-      </View>
-    );
-  }
-
-  if (error) {
-    return (
-      <View style={styles.center}>
-        <Ionicons name="alert-circle-outline" size={40} color={Colors.rose} />
-        <Text style={styles.errorText}>{error}</Text>
-      </View>
-    );
-  }
-
-  const handleToggleUser = (u: AdminUser) => {
-    Alert.alert(
-      u.isActive ? 'Pause Account' : 'Activate Account',
-      `${u.isActive ? 'Pause' : 'Activate'} account for ${u.name}?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Confirm',
-          onPress: async () => {
-            try {
-              const updated = await updateAdminUserPlan(u._id, { isActive: !u.isActive });
-              setUsers((prev) => prev.map((x) => (x._id === u._id ? updated : x)));
-            } catch (err: unknown) {
-              Alert.alert('Error', err instanceof Error ? err.message : 'Update failed');
-            }
-          },
-        },
-      ]
-    );
-  };
 
   return (
-    <ScrollView style={styles.scroll} contentContainerStyle={styles.container}>
-      {/* Header Badge */}
-      <View style={styles.adminBanner}>
-        <View style={styles.adminBadge}>
-          <Ionicons name="shield-checkmark" size={14} color={Colors.purple} />
-          <Text style={styles.adminBadgeText}>SYSTEM ADMINISTRATOR PANEL</Text>
-        </View>
-        <Text style={styles.adminTitle}>Platform Control</Text>
-        <Text style={styles.adminSub}>Signed in as {user?.name} · {user?.email}</Text>
-      </View>
-
-      {paymentData && (
-        <View style={styles.paymentAdminCard}>
-          <Text style={styles.sectionTitle}>Payment Operations</Text>
-          <Text style={styles.healthLabel}>Subscriptions: {paymentData.subscriptions?.length || 0} · Payments: {paymentData.payments?.length || 0}</Text>
-          <Text style={styles.healthLabel}>Webhook failures: {paymentData.webhookFailures?.length || 0} · Support tickets: {paymentData.supportTickets?.length || 0}</Text>
-          {paymentData.activationFailures?.map((subscription: any) => (
-            <View key={subscription._id} style={styles.healthRow}>
-              <Text style={styles.healthLabel}>{subscription.planId} · {subscription.status}</Text>
-              <Pressable
-                onPress={async () => {
-                  try {
-                    await retryPaymentActivation(subscription._id);
-                    setPaymentData(await fetchPaymentAdminOverview());
-                  } catch (retryError) {
-                    Alert.alert('Error', retryError instanceof Error ? retryError.message : 'Retry failed');
-                  }
-                }}
-                style={styles.toggleBtn}
-              >
-                <Text style={{ color: Colors.emerald, fontSize: FontSize.xs }}>Retry activation</Text>
-              </Pressable>
-            </View>
-          ))}
-        </View>
-      )}
-
-      {/* Platform Overview */}
-      {overview && (
+    <>
+      <Text style={styles.heading}>{SECTIONS.find(([id]) => id === section)?.[1]}{section === 'paymentRail' ? ' (Real-Time Margin Engine)' : ''}</Text>
+      {section === 'overview' && (
         <>
-          <Text style={styles.sectionTitle}>Platform Overview</Text>
-          <View style={styles.grid}>
-            <View style={styles.gridRow}>
-              <StatCard
-                label="Total Revenue"
-                value={`$${overview.totalPlatformRevenueUSD.toLocaleString()}`}
-                sub={`$${overview.monthlyRetainerRunRate.toLocaleString()} retainers`}
-                accentColor={Colors.purple}
-              />
-              <StatCard
-                label="Total Volume"
-                value={`$${(overview.totalVolumeUSD / 1_000_000).toFixed(2)}M`}
-                sub={`${overview.totalTransfers} transfers`}
-                accentColor={Colors.emerald}
-              />
-            </View>
-            <View style={styles.gridRow}>
-              <StatCard
-                label="Enterprise Accounts"
-                value={`${overview.totalUsers}`}
-                sub={`${overview.retainerClientsCount} retainer · ${overview.bpsClientsCount} BPS`}
-                accentColor={Colors.cyan}
-              />
-              <StatCard
-                label="Active Corridors"
-                value={`${overview.activeCorridorsCount}`}
-                sub={`System: ${overview.systemHealth.status}`}
-                accentColor={Colors.amber}
-              />
-            </View>
-          </View>
-
-          {/* System Health */}
-          <View style={styles.healthCard}>
-            <View style={styles.cardTitleRow}>
-              <Ionicons name="server-outline" size={14} color={Colors.emerald} />
-              <Text style={styles.cardTitle}>System Health</Text>
-              <View style={styles.healthDot} />
-              <Text style={styles.healthStatus}>{overview.systemHealth.status}</Text>
-            </View>
-            <View style={styles.healthRow}>
-              <Text style={styles.healthLabel}>RAM Usage</Text>
-              <Text style={styles.healthValue}>{overview.systemHealth.memoryRssMb} MB</Text>
-            </View>
-            <View style={styles.healthRow}>
-              <Text style={styles.healthLabel}>Uptime</Text>
-              <Text style={styles.healthValue}>
-                {Math.floor(overview.systemHealth.uptimeSeconds / 3600)}h {Math.floor((overview.systemHealth.uptimeSeconds % 3600) / 60)}m
-              </Text>
-            </View>
-            <View style={styles.healthRow}>
-              <Text style={styles.healthLabel}>Node.js</Text>
-              <Text style={styles.healthValue}>{overview.systemHealth.nodeVersion}</Text>
-            </View>
-          </View>
+          {filter('dateRange', [['all', 'All time'], ['7d', '7 days'], ['30d', '30 days'], ['90d', '90 days'], ['1y', '1 year']])}
+          {filter('corridor', [['all', 'All corridors'], ['USD-INR', 'USD-INR'], ['EUR-INR', 'EUR-INR'], ['GBP-INR', 'GBP-INR'], ['USD-EUR', 'USD-EUR']])}
+          {filter('status', [['all', 'All statuses'], ['successful', 'Successful'], ['pending', 'Pending'], ['failed', 'Failed'], ['refunded', 'Refunded']])}
+          {filter('enterprise', [['all', 'All plans'], ['growth', 'Growth'], ['business', 'Business'], ['enterprise', 'Enterprise']])}
         </>
       )}
-
-      {/* User Management */}
-      {users.length > 0 && (
-        <>
-          <Text style={styles.sectionTitle}>User Management</Text>
-          <View style={styles.usersCard}>
-            {users.map((u) => (
-              <UserRow key={u._id} user={u} onToggle={() => handleToggleUser(u)} />
-            ))}
-          </View>
-        </>
-      )}
-    </ScrollView>
+      {['router', 'issues', 'enterprises'].includes(section) && <Input placeholder="Search email, company or reference" value={search} onChangeText={setSearch} />}
+      {error && <View style={styles.alert}><Ionicons name="alert-circle-outline" size={18} color={Colors.rose} /><Text style={{ color: Colors.rose, flex: 1 }}>{error}</Text></View>}
+      {error && !data ? null : body}
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  scroll: { flex: 1, backgroundColor: Colors.bg },
-  container: { padding: Spacing.md, paddingBottom: Spacing.xxl },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.bg, gap: Spacing.sm },
-  errorText: { fontSize: FontSize.base, color: Colors.rose, textAlign: 'center' },
-
-  // 403 barrier
-  deniedContainer: {
-    flex: 1,
-    backgroundColor: Colors.bg,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: Spacing.xl,
-  },
-  deniedIcon: {
-    width: 72,
-    height: 72,
-    borderRadius: Radius.xl,
-    backgroundColor: Colors.roseBg,
-    borderWidth: 1,
-    borderColor: Colors.roseBorder,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: Spacing.md,
-  },
-  deniedTitle: { fontSize: FontSize.xl, fontWeight: FontWeight.bold, color: Colors.text, textAlign: 'center', marginBottom: Spacing.sm },
-  deniedDesc: { fontSize: FontSize.sm, color: Colors.textMuted, textAlign: 'center', lineHeight: 20 },
-  deniedCode: { fontFamily: 'monospace', color: Colors.rose },
-
-  // Admin banner
-  adminBanner: {
-    backgroundColor: Colors.purpleBg,
-    borderWidth: 1,
-    borderColor: Colors.purpleBorder,
-    borderRadius: Radius.xl,
-    padding: Spacing.md,
-    marginBottom: Spacing.md,
-  },
-  adminBadge: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, marginBottom: 4 },
-  adminBadgeText: { fontSize: FontSize.xs, fontWeight: FontWeight.bold, color: Colors.purple },
-  adminTitle: { fontSize: FontSize['2xl'], fontWeight: FontWeight.bold, color: Colors.text },
-  adminSub: { fontSize: FontSize.xs, color: Colors.textDim, marginTop: 2 },
-
-  sectionTitle: { fontSize: FontSize.base, fontWeight: FontWeight.semibold, color: Colors.textMuted, marginBottom: Spacing.sm },
-  grid: { gap: Spacing.sm, marginBottom: Spacing.md },
-  gridRow: { flexDirection: 'row', gap: Spacing.sm },
-
-  healthCard: {
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.xl,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    padding: Spacing.md,
-    marginBottom: Spacing.md,
-  },
-  paymentAdminCard: {
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.xl,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    padding: Spacing.md,
-    marginBottom: Spacing.md,
-  },
-  cardTitleRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, marginBottom: Spacing.sm },
-  cardTitle: { fontSize: FontSize.base, fontWeight: FontWeight.semibold, color: Colors.text, flex: 1 },
-  healthDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: Colors.emerald },
-  healthStatus: { fontSize: FontSize.xs, color: Colors.emerald, fontWeight: FontWeight.semibold },
-  healthRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 },
-  healthLabel: { fontSize: FontSize.sm, color: Colors.textMuted },
-  healthValue: { fontSize: FontSize.sm, color: Colors.text, fontWeight: FontWeight.medium },
-
-  usersCard: {
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.xl,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    padding: Spacing.sm,
-    marginBottom: Spacing.md,
-  },
-  userRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: Spacing.sm,
-    borderBottomWidth: 1,
-    borderColor: Colors.border,
-  },
-  userAvatar: {
-    width: 36,
-    height: 36,
-    borderRadius: Radius.md,
-    backgroundColor: Colors.surfaceMid,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: Spacing.sm,
-  },
-  userAvatarText: { fontSize: FontSize.base, fontWeight: FontWeight.bold },
-  userInfo: { flex: 1 },
-  userName: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold, color: Colors.text },
-  userEmail: { fontSize: FontSize.xs, color: Colors.textDim },
-  userRole: { fontSize: FontSize.xs, fontWeight: FontWeight.semibold, marginTop: 2 },
-  toggleBtn: {
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: Spacing.xs,
-    borderRadius: Radius.full,
-    borderWidth: 1,
-  },
+  screen: { flex: 1, backgroundColor: Colors.bg },
+  container: { padding: Spacing.md, paddingBottom: Spacing.xxl, gap: Spacing.sm },
+  heading: { fontSize: FontSize.xl, fontWeight: FontWeight.bold, color: Colors.text },
+  title: { fontSize: FontSize.base, fontWeight: FontWeight.semibold, color: Colors.text },
+  muted: { fontSize: FontSize.sm, color: Colors.textMuted },
+  card: { backgroundColor: Colors.surface, borderColor: Colors.border, borderWidth: 1, borderRadius: Radius.xl, padding: Spacing.md, gap: 6 },
+  chip: { borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.surface, borderRadius: Radius.md, paddingHorizontal: 10, paddingVertical: 8 },
+  chipOn: { borderColor: Colors.emeraldBorder, backgroundColor: Colors.emeraldBg },
+  row: { flexDirection: 'row', gap: Spacing.sm },
+  input: { borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.md, color: Colors.text, paddingHorizontal: 12, paddingVertical: 8 },
+  button: { borderWidth: 1, borderRadius: Radius.md, paddingHorizontal: 12, paddingVertical: 8, alignSelf: 'flex-start' },
+  alert: { flexDirection: 'row', gap: 8, borderWidth: 1, borderColor: Colors.roseBorder, backgroundColor: Colors.roseBg, borderRadius: Radius.md, padding: Spacing.sm },
+  deniedContainer: { flex: 1, backgroundColor: Colors.bg, alignItems: 'center', justifyContent: 'center', padding: Spacing.xl, gap: Spacing.sm },
 });

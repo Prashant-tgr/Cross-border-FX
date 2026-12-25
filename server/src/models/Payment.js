@@ -7,6 +7,8 @@ const paymentSchema = new mongoose.Schema(
     provider: { type: String, enum: ['mock', 'razorpay'], required: true },
     providerPaymentId: { type: String, unique: true, sparse: true },
     providerSubscriptionId: { type: String, index: true, sparse: true },
+    providerTransactionId: { type: String, index: true, sparse: true },
+    invoiceNumber: { type: String, index: true },
     status: { type: String, enum: ['pending', 'paid', 'failed', 'cancelled', 'refunded', 'refund_pending'], default: 'pending' },
     amountMinor: { type: Number, required: true },
     currency: { type: String, default: 'USD' },

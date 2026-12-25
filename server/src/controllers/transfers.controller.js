@@ -1,3 +1,6 @@
+import { calculateRoutingQuotes } from '../services/routingEngine.service.js';
+import { usdConverter } from '../services/usd.service.js';
+import { RateFeed } from '../models/RateFeed.js';
 import mongoose from 'mongoose';
 import { Transfer } from '../models/Transfer.js';
 import { Supplier } from '../models/Supplier.js';
@@ -62,6 +65,22 @@ export const executeTransfer = async (req, res, next) => {
       return next(new AppError('Target supplier does not exist or does not belong to your account', 400));
     }
 
+    const feed = await RateFeed.findOne({ corridor: corridorKey });
+    const selectedRail = feed?.rails.find((rail) => rail.railId === routingDecision?.selectedRailId);
+    if (selectedRail && selectedRail.isActive === false) {
+      return next(new AppError(`${selectedRail.name} is temporarily disabled by the administrator. It will open again soon. Please choose another rail.`, 409));
+    }
+
+    const quote = await calculateRoutingQuotes({
+      sourceCurrency: from,
+      targetCurrency: to,
+      amount: Number(sourceAmount),
+      userPlan: req.user.pricingPlan || 'basis_point_split',
+      basisPointSplitRate: req.user.basisPointSplitRate || 20,
+    });
+    const route = quote.routes.find((r) => r.railId === routingDecision?.selectedRailId);
+    if (!route) return next(new AppError('Choose a valid payment rail before executing the transfer.', 400));
+
     const referenceNumber = `TRX-${Date.now().toString().slice(-6)}-${Math.floor(1000 + Math.random() * 9000)}`;
 
     const transfer = await Transfer.create({
@@ -72,15 +91,26 @@ export const executeTransfer = async (req, res, next) => {
       sourceCurrency: sourceCurrency.toUpperCase(),
       sourceAmount: Number(sourceAmount),
       targetCurrency: targetCurrency.toUpperCase(),
-      netLandingAmount: Number(netLandingAmount),
+      netLandingAmount: route.netLandingAmount,
       routingDecision,
-      pricingBreakdown,
-      deliveryEstimateHours: deliveryEstimateHours || 24,
+      // Priced on the server: values sent by the browser or app are not trusted.
+      pricingBreakdown: {
+        midMarketRate: quote.midMarketRate,
+        effectiveRate: route.exchangeRate,
+        spreadBps: route.spreadBps,
+        fixedFee: route.fixedFee,
+        percentageFeeAmount: route.percentageFeeAmount,
+        totalFeeSourceCurrency: route.totalFees,
+        benchmarkBankCost: route.benchmarkBankCost,
+        savedAmountSourceCurrency: route.savingsAmount,
+        profitSplitTake: route.platformProfitSplit,
+      },
+      deliveryEstimateHours: route.estimatedHours,
       status: 'IN_CLEARING',
     });
 
     // Update supplier total volume
-    supplier.totalDisbursedAmount += Number(netLandingAmount);
+    supplier.totalDisbursedAmount += route.netLandingAmount;
     await supplier.save();
 
     res.status(201).json({
@@ -124,6 +154,22 @@ export const getTransfers = async (req, res, next) => {
   }
 };
 
+// Cancelling keeps the record for audit but removes it from all totals. No money is involved.
+export const cancelTransfer = async (req, res, next) => {
+  try {
+    const transfer = await Transfer.findOneAndUpdate(
+      { _id: req.params.id, userId: req.user._id, status: { $in: ['INITIATED', 'IN_CLEARING'] } },
+      { status: 'CANCELLED' },
+      { new: true }
+    );
+    if (!transfer) return next(new AppError('This record cannot be cancelled.', 400));
+    await Supplier.updateOne({ _id: transfer.supplierId, userId: req.user._id }, { $inc: { totalDisbursedAmount: -transfer.netLandingAmount } });
+    res.json({ status: 'success', data: transfer });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const getTransferById = async (req, res, next) => {
   try {
     const transfer = await Transfer.findOne({ _id: req.params.id, userId: req.user._id }).populate(
@@ -149,7 +195,8 @@ export const getAnalyticsSummary = async (req, res, next) => {
     const entitlements = req.entitlements || getEntitlementsForPlan('starter');
     const cutoff = historyCutoffDate(entitlements.analyticsHistoryDays);
     const filter = req.user ? { userId: req.user._id, createdAt: { $gte: cutoff } } : { createdAt: { $gte: cutoff } };
-    const transfers = await Transfer.find(filter);
+    const transfers = await Transfer.find({ ...filter, status: { $nin: ['CANCELLED', 'FAILED'] } });
+    const toUsd = usdConverter(await RateFeed.find());
 
     const totalTransfers = transfers.length;
     let totalVolumeUSD = 0;
@@ -168,11 +215,11 @@ export const getAnalyticsSummary = async (req, res, next) => {
     };
 
     transfers.forEach((t) => {
-      totalVolumeUSD += t.sourceAmount || 0;
-      totalDirectFeesPaid += t.pricingBreakdown?.totalFeeSourceCurrency || 0;
-      totalBenchmarkCost += t.pricingBreakdown?.benchmarkBankCost || 0;
-      totalClientSavings += t.pricingBreakdown?.savedAmountSourceCurrency || 0;
-      totalPlatformProfitSplit += t.pricingBreakdown?.profitSplitTake || 0;
+      totalVolumeUSD += toUsd(t.sourceAmount, t.sourceCurrency);
+      totalDirectFeesPaid += toUsd(t.pricingBreakdown?.totalFeeSourceCurrency, t.sourceCurrency);
+      totalBenchmarkCost += toUsd(t.pricingBreakdown?.benchmarkBankCost, t.sourceCurrency);
+      totalClientSavings += toUsd(t.pricingBreakdown?.savedAmountSourceCurrency, t.sourceCurrency);
+      totalPlatformProfitSplit += toUsd(t.pricingBreakdown?.profitSplitTake, t.sourceCurrency);
       totalSpreadBps += t.pricingBreakdown?.spreadBps || 0;
       totalDeliveryHours += t.deliveryEstimateHours || 0;
 
@@ -181,9 +228,9 @@ export const getAnalyticsSummary = async (req, res, next) => {
         corridorBreakdown[corridor] = { count: 0, volumeUSD: 0, savingsUSD: 0 };
       }
       corridorBreakdown[corridor].count += 1;
-      corridorBreakdown[corridor].volumeUSD = Number((corridorBreakdown[corridor].volumeUSD + (t.sourceAmount || 0)).toFixed(2));
+      corridorBreakdown[corridor].volumeUSD = Number((corridorBreakdown[corridor].volumeUSD + toUsd(t.sourceAmount, t.sourceCurrency)).toFixed(2));
       corridorBreakdown[corridor].savingsUSD = Number(
-        (corridorBreakdown[corridor].savingsUSD + (t.pricingBreakdown?.savedAmountSourceCurrency || 0)).toFixed(2)
+        (corridorBreakdown[corridor].savingsUSD + toUsd(t.pricingBreakdown?.savedAmountSourceCurrency, t.sourceCurrency)).toFixed(2)
       );
 
       const railType = t.routingDecision?.selectedRailType;

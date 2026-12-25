@@ -19,7 +19,7 @@ export const calculateRoutingQuotes = async ({
   const benchmarkRate = midMarket * (1 - benchmarkSpreadBps / 10000);
   const benchmarkWireFee = 45.0;
   const benchmarkNetLand = Math.max(0, (amount - benchmarkWireFee) * benchmarkRate);
-  const benchmarkTotalCost = benchmarkWireFee + (midMarket - benchmarkRate) * Math.max(0, amount - benchmarkWireFee);
+  const benchmarkTotalCost = benchmarkWireFee + Math.max(0, amount - benchmarkWireFee) * (benchmarkSpreadBps / 10000);
 
   const evaluatedRoutes = feed.rails.map((rail) => {
     const fixedFee = rail.fixedFee;
@@ -30,7 +30,7 @@ export const calculateRoutingQuotes = async ({
     const netLandingAmount = Number((sourceAmountAfterDirectFees * rail.exchangeRate).toFixed(2));
 
     // Hidden FX Spread cost compared to pure mid-market
-    const spreadCost = (midMarket - rail.exchangeRate) * sourceAmountAfterDirectFees;
+    const spreadCost = sourceAmountAfterDirectFees * (rail.spreadBps / 10000);
     const totalEffectiveCost = Number((directFees + spreadCost).toFixed(2));
 
     // Customer savings compared to the standard commercial bank wire
@@ -62,16 +62,19 @@ export const calculateRoutingQuotes = async ({
       savingsPercentage,
       platformProfitSplit,
       corridor: `${sourceCurrency}-${targetCurrency}`,
+      isActive: rail.isActive !== false,
     };
   });
 
   // Apply Business custom routing rules when enabled
-  let candidateRoutes = evaluatedRoutes;
+  // Rails disabled by an admin are never ranked or recommended.
+  const openRoutes = evaluatedRoutes.filter((rail) => rail.isActive);
+  let candidateRoutes = openRoutes;
   let customRulesApplied = false;
   let customRuleFallback = false;
 
   if (customRules) {
-    const filtered = evaluatedRoutes.filter((rail) => {
+    const filtered = openRoutes.filter((rail) => {
       if (
         customRules.preferredRailType &&
         customRules.preferredRailType !== 'ALL' &&
@@ -113,8 +116,8 @@ export const calculateRoutingQuotes = async ({
   }
 
   // Assign recommendation badges
-  const lowestCostRailId = [...evaluatedRoutes].sort((a, b) => b.netLandingAmount - a.netLandingAmount)[0]?.railId;
-  const fastestRailId = [...evaluatedRoutes].sort((a, b) => a.estimatedHours - b.estimatedHours)[0]?.railId;
+  const lowestCostRailId = [...openRoutes].sort((a, b) => b.netLandingAmount - a.netLandingAmount)[0]?.railId;
+  const fastestRailId = [...openRoutes].sort((a, b) => a.estimatedHours - b.estimatedHours)[0]?.railId;
 
   const routesWithBadges = sortedRoutes.map((r, index) => {
     const badges = [];
@@ -153,6 +156,10 @@ export const calculateRoutingQuotes = async ({
     expiresInSeconds: quoteLocking ? Number(quoteLockSeconds || 120) : 0,
     customRulesApplied,
     customRuleFallback,
-    routes: routesWithBadges,
+    // Disabled rails are listed last so users can see they are temporarily unavailable.
+    routes: [
+      ...routesWithBadges,
+      ...evaluatedRoutes.filter((rail) => !rail.isActive).map((rail) => ({ ...rail, badges: [], isRecommended: false })),
+    ],
   };
 };

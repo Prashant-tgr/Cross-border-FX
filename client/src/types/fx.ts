@@ -61,6 +61,7 @@ export interface RateFeedCorridor {
 }
 
 export interface EvaluatedRoute {
+  isActive?: boolean;
   railId: string;
   name: string;
   railType: RailType;
@@ -157,6 +158,7 @@ export interface TransferRecord {
 
 export interface AnalyticsSummary {
   totalTransfers: number;
+  pendingTransfers?: number;
   totalVolumeUSD: number;
   totalDirectFeesPaid: number;
   totalBenchmarkCost: number;
