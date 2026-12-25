@@ -14,6 +14,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { fetchAnalytics, fetchSubscriptionStatus } from '../lib/api';
 import type { AnalyticsSummary } from '../types/fx';
+import { MyRecords } from '../components/Support';
 import { StatCard } from '../components/StatCard';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '../constants/theme';
 
@@ -177,6 +178,7 @@ export default function AnalyticsScreen() {
           </Text>
         </View>
       </View>
+      <MyRecords />
     </ScrollView>
   );
 }

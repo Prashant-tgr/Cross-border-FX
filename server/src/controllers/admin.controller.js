@@ -1,3 +1,4 @@
+import { usdConverter } from '../services/usd.service.js';
 import { User } from '../models/User.js';
 import { Transfer } from '../models/Transfer.js';
 import { RateFeed } from '../models/RateFeed.js';
@@ -21,6 +22,7 @@ export const getAdminOverview = async (req, res, next) => {
     const transfers = allTransfers.filter((t) => ['IN_CLEARING', 'SETTLED'].includes(t.status));
     const pendingTransfers = allTransfers.filter((t) => t.status === 'IN_CLEARING').length;
 
+    const toUsd = usdConverter(corridors);
     const totalUsers = users.length;
     const retainerClientsCount = users.filter((u) => u.pricingPlan === 'fixed_retainer').length;
     const bpsClientsCount = users.filter((u) => u.pricingPlan === 'basis_point_split').length;
@@ -30,9 +32,9 @@ export const getAdminOverview = async (req, res, next) => {
     let totalProfitSplitRevenueUSD = 0;
 
     transfers.forEach((t) => {
-      totalVolumeUSD += t.sourceAmount || 0;
-      totalClientSavingsUSD += t.pricingBreakdown?.savedAmountSourceCurrency || 0;
-      totalProfitSplitRevenueUSD += t.pricingBreakdown?.profitSplitTake || 0;
+      totalVolumeUSD += toUsd(t.sourceAmount, t.sourceCurrency);
+      totalClientSavingsUSD += toUsd(t.pricingBreakdown?.savedAmountSourceCurrency, t.sourceCurrency);
+      totalProfitSplitRevenueUSD += toUsd(t.pricingBreakdown?.profitSplitTake, t.sourceCurrency);
     });
 
     // Rail revenue is the profit split only. Plan payments are reported separately from the payment gateway.
@@ -575,6 +577,28 @@ export const createCorridorAdmin = async (req, res, next) => {
       status: 'success',
       data: newFeed,
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getSupportTickets = async (req, res, next) => {
+  try {
+    const tickets = await PaymentSupportTicket.find().sort({ createdAt: -1 }).limit(200).populate('userId', 'email companyName');
+    res.json({ status: 'success', data: tickets });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const updateSupportTicket = async (req, res, next) => {
+  try {
+    const { status, adminReply } = req.body;
+    if (!['open', 'investigating', 'resolved'].includes(status)) return res.status(400).json({ message: 'Invalid status.' });
+    const ticket = await PaymentSupportTicket.findByIdAndUpdate(req.params.id, { status, adminReply: String(adminReply || '').slice(0, 2000) }, { new: true });
+    if (!ticket) return res.status(404).json({ message: 'Ticket not found.' });
+    await PaymentAudit.create({ actorId: req.user._id, action: `support_ticket_${status}`, targetType: 'support_ticket', targetId: ticket._id.toString() });
+    res.json({ status: 'success', data: ticket });
   } catch (error) {
     next(error);
   }

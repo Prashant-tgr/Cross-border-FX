@@ -7,7 +7,7 @@
 //   - Quote rendered as FlatList of RouteCards
 //   - Execute transfer triggers server API
 // ─────────────────────────────────────────────────────────────────
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback , useRef } from 'react';
 import {
   View,
   Text,
@@ -108,7 +108,6 @@ export default function RouterScreen() {
   useEffect(() => {
     fetchSuppliers().then((data) => {
       setSuppliers(data);
-      if (data.length > 0) setSelectedSupplier(data[0]);
     });
   }, []);
 
@@ -133,8 +132,8 @@ export default function RouterScreen() {
     try {
       const q = await fetchRoutingQuote(sourceCurrency, targetCurrency, amt, strategy);
       setQuote(q);
-      const recommended = q.routes.find((r) => r.isRecommended) ?? q.routes[0];
-      if (recommended) setSelectedRoute(recommended);
+      // Nothing is preselected; keep the user's own choice if that rail is still open.
+      setSelectedRoute((prev) => q.routes.find((r) => r.railId === prev?.railId && r.isActive !== false) ?? null);
       setQuoteCountdown(entitlements?.quoteLockSeconds || q.expiresInSeconds || 0);
       if (isManual) {
         setQuoteRefreshNotice(`Live rates locked at ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`);
@@ -152,13 +151,25 @@ export default function RouterScreen() {
     getQuote();
   }, [sourceCurrency, targetCurrency, strategy]);
 
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const offset = useRef(0);
+  const railsRef = useRef<React.ComponentRef<typeof View>>(null);
+  const supplierRef = useRef<React.ComponentRef<typeof View>>(null);
+  const [missing, setMissing] = useState<'supplier' | 'rail' | null>(null);
+  const pointTo = (field: 'supplier' | 'rail') => {
+    setMissing(field);
+    (field === 'supplier' ? supplierRef : railsRef).current?.measureInWindow((_x, y) => {
+      scrollRef.current?.scrollTo({ y: Math.max(0, offset.current + y - 140), animated: true });
+    });
+  };
+
   const handleExecute = async () => {
     if (!isAuthenticated) {
       Alert.alert('Sign In Required', 'Please sign in to execute a transfer.');
       return;
     }
     if (!selectedRoute || !selectedSupplier) {
-      Alert.alert('Select Route', 'Please select a routing option first.');
+      pointTo(selectedRoute ? 'supplier' : 'rail');
       return;
     }
 
@@ -204,7 +215,13 @@ export default function RouterScreen() {
   };
 
   return (
-    <ScrollView style={styles.scroll} contentContainerStyle={styles.container}>
+    <ScrollView
+      ref={scrollRef}
+      onScroll={(e) => { offset.current = e.nativeEvent.contentOffset.y; }}
+      scrollEventThrottle={16}
+      style={styles.scroll}
+      contentContainerStyle={styles.container}
+    >
       <Text style={styles.screenTitle}>Remittance Router</Text>
       <Text style={styles.screenSub}>Real-time multi-rail routing optimization</Text>
 
@@ -325,7 +342,8 @@ export default function RouterScreen() {
 
       {/* Route Options */}
       {quote && (
-        <View style={styles.section}>
+        <View ref={railsRef} collapsable={false} style={styles.section}>
+          {missing === 'rail' && !selectedRoute && <Text style={{ color: Colors.amber }}>Choose a payment rail below to continue.</Text>}
           <Text style={styles.sectionTitle}>Available Rails ({quote.routes.length})</Text>
           {quote.routes.map((r) => (
             <RouteCard
@@ -339,6 +357,12 @@ export default function RouterScreen() {
       )}
 
       {/* Execute Section */}
+      <Text style={{ color: Colors.textDim, fontSize: 11 }}>Daily reference rates by exchangerate-api.com. Rail fees and spreads are estimates.</Text>
+      {!selectedRoute && isAuthenticated && (
+        <Pressable style={[styles.executeBtn, styles.disabled]} onPress={handleExecute}>
+          <Text style={{ color: Colors.text }}>Execute Transfer to Supplier</Text>
+        </Pressable>
+      )}
       {selectedRoute && isAuthenticated && (
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Execute Transfer</Text>
@@ -356,7 +380,8 @@ export default function RouterScreen() {
           </View>
 
           {suppliers.length > 0 && (
-            <View style={styles.fieldGroup}>
+            <View ref={supplierRef} collapsable={false} style={[styles.fieldGroup, missing === 'supplier' && !selectedSupplier && { borderWidth: 2, borderColor: Colors.amber, borderRadius: 8, padding: 6 }]}>
+              {missing === 'supplier' && !selectedSupplier && <Text style={{ color: Colors.amber }}>Choose a supplier to continue.</Text>}
               <Text style={styles.label}>Recipient Supplier</Text>
               <Pressable
                 style={styles.pickerBtn}

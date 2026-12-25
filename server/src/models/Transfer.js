@@ -104,7 +104,7 @@ const transferSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['QUOTE_LOCKED', 'INITIATED', 'IN_CLEARING', 'SETTLED', 'FAILED'],
+      enum: ['QUOTE_LOCKED', 'INITIATED', 'IN_CLEARING', 'SETTLED', 'FAILED', 'CANCELLED'],
       default: 'INITIATED',
     },
     settledAt: {

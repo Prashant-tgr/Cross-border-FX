@@ -17,10 +17,13 @@ import {
 } from 'recharts';
 import { adminRequest } from '@/lib/api';
 import { useLive } from '@/lib/useLive';
+import { AdminSupport } from '@/components/Support';
+import { TransferOverview } from '@/components/TransferOverview';
 import { PaymentAdminPanel } from '@/components/PaymentAdminPanel';
 import { ClientAccounts, CorridorManager, Notice, PlatformSummary, RailTuner } from '@/components/AdminSections';
 
 type Section =
+  | 'transferOverview'
   | 'overview'
   | 'router'
   | 'subscriptions'
@@ -35,6 +38,7 @@ type Section =
 
 const NAV: Array<{ id: Section; label: string }> = [
   { id: 'overview', label: 'Business Overview' },
+  { id: 'transferOverview', label: 'Transfer Overview' },
   { id: 'router', label: 'Transaction Operations' },
   { id: 'paymentRail', label: 'Live Rail Spread & SLA Tuner' },
   { id: 'enterprises', label: 'Enterprise Management' },
@@ -43,7 +47,6 @@ const NAV: Array<{ id: Section; label: string }> = [
   { id: 'issues', label: 'Exceptions & Risk Monitoring' },
   { id: 'system', label: 'System & Administration' },
   { id: 'supplierPartner', label: 'Supplier & Partner Management' },
-  { id: 'savingsAudit', label: 'Savings & Profit-Split Audit' },
 ];
 
 async function adminFetch(path: string) {
@@ -173,7 +176,11 @@ export function AdminWorkspace() {
             {NAV.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
           </select>
         </div>
-        {section === 'financial' ? (
+        {section === 'issues' ? (
+          <AdminSupport />
+        ) : section === 'transferOverview' ? (
+          <TransferOverview />
+        ) : section === 'financial' ? (
           <div className="space-y-4 p-6">
             <h1 className="text-xl font-bold text-white">Financial Performance</h1>
             <PlatformSummary />

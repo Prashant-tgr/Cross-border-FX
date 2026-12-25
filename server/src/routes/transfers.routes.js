@@ -6,6 +6,7 @@ import {
   getTransferById,
   getAnalyticsSummary,
   exportTransfersCsv,
+  cancelTransfer,
 } from '../controllers/transfers.controller.js';
 import { protect, optionalProtect } from '../middleware/auth.js';
 import { attachSubscriptionEntitlements } from '../middleware/subscriptionEntitlements.js';
@@ -48,6 +49,7 @@ router
   .route('/')
   .get(protect, attachSubscriptionEntitlements, getTransfers)
   .post(protect, attachSubscriptionEntitlements, validate(executeTransferSchema), executeTransfer);
+router.patch('/:id/cancel', protect, cancelTransfer);
 router.route('/:id').get(protect, getTransferById);
 
 export default router;

@@ -49,7 +49,6 @@ import {
   executeTransferApi,
   fetchSubscriptionStatusApi,
   exportTransfersCsvApi,
-  createSupportTicketApi,
   fetchAdminUsers,
   updateAdminUserPlan,
   updateAdminRailConfig,
@@ -75,6 +74,7 @@ import {
 } from '@/types/fx';
 import { trackGA4Event, trackGA4EventOnce } from '@/lib/analytics';
 import { PaymentAdminPanel } from '@/components/PaymentAdminPanel';
+import { MyRecords } from '@/components/Support';
 import { AdminWorkspace } from '@/components/AdminWorkspace';
 import { PricingOnboardingOverlay } from '@/components/PricingOnboardingOverlay';
 
@@ -161,10 +161,6 @@ export default function DashboardPage() {
   const [customMaxHours, setCustomMaxHours] = useState<number>(24);
   const [customMinReliability, setCustomMinReliability] = useState<number>(99.0);
   const [isExportingCsv, setIsExportingCsv] = useState(false);
-  const [supportSubject, setSupportSubject] = useState('');
-  const [supportMessage, setSupportMessage] = useState('');
-  const [supportSubmitting, setSupportSubmitting] = useState(false);
-  const [supportNotice, setSupportNotice] = useState<string | null>(null);
 
   // Add Supplier Modal States
   const [isAddSupplierModalOpen, setIsAddSupplierModalOpen] = useState(false);
@@ -266,8 +262,8 @@ export default function DashboardPage() {
     }
     setSuppliers(supplierData);
     setAnalytics(analyticsData);
-    if (supplierData.length > 0 && !selectedSupplierId) {
-      setSelectedSupplierId(supplierData[0]._id);
+    if (supplierData.length === 0) {
+      setSelectedSupplierId('');
     }
     if (corridorResult.corridors.length > 0) {
       setSelectedAdminCorridor(corridorResult.corridors[0].corridor);
@@ -342,8 +338,8 @@ export default function DashboardPage() {
             setPlanEntitlements(q.entitlements);
           }
           if (q.routes && q.routes.length > 0) {
-            const recommended = q.routes.find((r) => r.isRecommended) || q.routes[0];
-            setSelectedRoute(recommended);
+            // Nothing is preselected; keep the user's own choice if that rail is still open.
+            setSelectedRoute((prev) => q.routes.find((r) => r.railId === prev?.railId && r.isActive !== false) || null);
           }
           setQuoteCountdown(q.quoteLockEnabled ? q.expiresInSeconds || 120 : 0);
         }
@@ -398,8 +394,8 @@ export default function DashboardPage() {
         setPlanEntitlements(q.entitlements);
       }
       if (q.routes && q.routes.length > 0) {
-        const recommended = q.routes.find((r) => r.isRecommended) || q.routes[0];
-        setSelectedRoute(recommended);
+        // Nothing is preselected; keep the user's own choice if that rail is still open.
+        setSelectedRoute((prev) => q.routes.find((r) => r.railId === prev?.railId && r.isActive !== false) || null);
       }
       setQuoteCountdown(q.quoteLockEnabled ? q.expiresInSeconds || 120 : 0);
       setQuoteRefreshNotice(
@@ -662,40 +658,17 @@ export default function DashboardPage() {
     }
   };
 
-  const handleSubmitSupportTicket = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!currentUser) {
-      setIsAuthModalOpen(true);
-      setAuthError('Please sign in to submit a treasury support request.');
-      return;
-    }
-    if (!supportSubject.trim() || !supportMessage.trim()) return;
-    setSupportSubmitting(true);
-    setSupportNotice(null);
-    try {
-      const ticket = await createSupportTicketApi({
-        subject: supportSubject.trim(),
-        message: supportMessage.trim(),
-      });
-      setSupportSubject('');
-      setSupportMessage('');
-      setSupportNotice(
-        `Ticket ${ticket.reference} submitted under ${
-          ticket.priority === 'priority' ? 'Priority Business Support' : 'Standard Support'
-        } queue.`
-      );
-    } catch (err: unknown) {
-      setPlanBanner({
-        text: err instanceof Error ? err.message : 'Unable to submit support ticket.',
-        isError: true,
-      });
-    } finally {
-      setSupportSubmitting(false);
-    }
+  const [missing, setMissing] = useState<'supplier' | 'rail' | null>(null);
+  const pointTo = (field: 'supplier' | 'rail') => {
+    setMissing(field);
+    const target = document.getElementById(field === 'supplier' ? 'supplier-field' : 'rail-options');
+    target?.scrollIntoView({ behavior: 'smooth', block: field === 'supplier' ? 'center' : 'start' });
+    (target?.querySelector('select, button') as HTMLElement | null)?.focus({ preventScroll: true });
   };
 
   const handleExecuteTransfer = async () => {
-    if (!selectedRoute) return;
+    if (!selectedSupplierId) return pointTo('supplier');
+    if (!selectedRoute) return pointTo('rail');
 
     if (!currentUser) {
       setIsAuthModalOpen(true);
@@ -707,7 +680,7 @@ export default function DashboardPage() {
     setExecutionError(null);
 
     try {
-      const targetSupplier = suppliers.find((s) => s._id === selectedSupplierId) || suppliers[0];
+      const targetSupplier = suppliers.find((s) => s._id === selectedSupplierId);
 
       if (!targetSupplier || !targetSupplier._id || targetSupplier._id === 'sup_1') {
         setIsExecuting(false);
@@ -1100,6 +1073,9 @@ export default function DashboardPage() {
 
         {/* TAB 1: DYNAMIC REMITTANCE ROUTER */}
         {activeTab === 'router' && (
+          <a href="https://www.exchangerate-api.com" target="_blank" rel="noreferrer" className="block text-xs text-slate-500">Mid-market reference rates (updated daily) by Exchange Rate API. Rail fees and spreads are estimates.</a>
+        )}
+        {activeTab === 'router' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             <div className="lg:col-span-5 space-y-6">
               <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-5">
@@ -1136,6 +1112,8 @@ export default function DashboardPage() {
                       + Add Supplier
                     </button>
                   </div>
+                  <div id="supplier-field" className={missing === 'supplier' && !selectedSupplierId ? 'rounded-xl ring-2 ring-amber-400 p-1' : ''}>
+                  {missing === 'supplier' && !selectedSupplierId && <p role="alert" className="mb-1 text-xs font-semibold text-amber-300">Choose a supplier to continue.</p>}
                   {suppliers.length > 0 ? (
                     <select
                       value={selectedSupplierId}
@@ -1146,6 +1124,7 @@ export default function DashboardPage() {
                       }}
                       className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     >
+                      <option value="">Select a supplier…</option>
                       {suppliers.map((s) => (
                         <option key={s._id} value={s._id}>
                           {s.supplierName} ({s.country} • {s.settlementCurrency})
@@ -1171,6 +1150,7 @@ export default function DashboardPage() {
                       </button>
                     </div>
                   )}
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
@@ -1432,6 +1412,8 @@ export default function DashboardPage() {
 
             <div className="lg:col-span-7 space-y-6">
               <div className="flex items-center justify-between">
+                <div id="rail-options" className="scroll-mt-24" />
+                {missing === 'rail' && !selectedRoute && <p role="alert" className="rounded-lg border border-amber-400 bg-amber-500/10 px-3 py-2 text-sm font-semibold text-amber-300">Choose a payment rail below to continue.</p>}
                 <div>
                   <h2 className="text-base font-semibold text-white flex items-center gap-2">
                     <Layers className="h-4 w-4 text-emerald-400" />
@@ -1462,6 +1444,8 @@ export default function DashboardPage() {
                     <div
                       key={route.railId}
                       aria-disabled={route.isActive === false}
+                      tabIndex={0}
+                      onKeyDown={(e) => e.key === 'Enter' && route.isActive !== false && setSelectedRoute(route)}
                       onClick={() => route.isActive !== false && setSelectedRoute(route)}
                       className={`relative rounded-2xl p-5 transition border ${
                         route.isActive === false
@@ -1556,6 +1540,15 @@ export default function DashboardPage() {
                 })}
               </div>
 
+              {!selectedRoute && (
+                <button
+                  type="button"
+                  onClick={handleExecuteTransfer}
+                  className="w-full rounded-xl bg-slate-800 border border-slate-700 px-6 py-3 text-sm font-semibold text-slate-200"
+                >
+                  Execute Transfer to Supplier
+                </button>
+              )}
               {selectedRoute && (
                 <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
                   <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3">
@@ -1925,7 +1918,7 @@ export default function DashboardPage() {
             )}
 
             {/* Plan Allocation & Payment Support Desk */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div className="grid grid-cols-1 gap-5">
               <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-semibold text-white">Workspace Entitlements Summary</h3>
@@ -1960,49 +1953,8 @@ export default function DashboardPage() {
                 </p>
               </div>
 
-              <form onSubmit={handleSubmitSupportTicket} className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-white">Treasury & Billing Support</h3>
-                  <span
-                    className={`text-[10px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded-full border ${
-                      planEntitlements.supportTier === 'priority'
-                        ? 'border-cyan-400/40 bg-cyan-500/15 text-cyan-300'
-                        : 'border-slate-700 bg-slate-800 text-slate-300'
-                    }`}
-                  >
-                    {planEntitlements.supportTier === 'priority' ? 'Priority Queue' : 'Standard Queue'}
-                  </span>
-                </div>
-                {supportNotice && (
-                  <p className="text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-lg px-3 py-2">
-                    {supportNotice}
-                  </p>
-                )}
-                <input
-                  type="text"
-                  required
-                  value={supportSubject}
-                  onChange={(e) => setSupportSubject(e.target.value)}
-                  placeholder="Subject (e.g. Corridor or invoice query)"
-                  className="w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                />
-                <textarea
-                  rows={2}
-                  required
-                  value={supportMessage}
-                  onChange={(e) => setSupportMessage(e.target.value)}
-                  placeholder="Describe your request..."
-                  className="w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                />
-                <button
-                  type="submit"
-                  disabled={supportSubmitting}
-                  className="rounded-xl bg-slate-800 border border-slate-700 hover:border-emerald-500/40 px-3.5 py-2 text-xs font-semibold text-white transition disabled:opacity-50"
-                >
-                  {supportSubmitting ? 'Submitting…' : 'Submit Support Request'}
-                </button>
-              </form>
             </div>
+            {currentUser && <MyRecords />}
           </div>
         )}
 

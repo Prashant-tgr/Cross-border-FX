@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { getSupportTickets, updateSupportTicket } from '../controllers/admin.controller.js';
+import { getTransferAnalytics } from '../controllers/transferAnalytics.controller.js';
 import {
   getAdminOverview,
   getAllUsers,
@@ -58,6 +60,9 @@ const createCorridorSchema = z.object({
 });
 
 router.get('/overview', getAdminOverview);
+router.get('/tickets', getSupportTickets);
+router.patch('/tickets/:id', updateSupportTicket);
+router.get('/transfer-analytics', getTransferAnalytics);
 router.get('/dashboard', getAdminDashboard);
 router.get('/subscription-overview', getSubscriptionOverview);
 router.get('/clients', getClients);

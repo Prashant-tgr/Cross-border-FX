@@ -389,12 +389,12 @@ function buildMockQuote(
   const mid = corridor?.midMarketRate ?? FALLBACK_MID_RATES[key] ?? 1.15;
 
   const benchmarkBankWireFee = 45;
-  const benchmarkCost = benchmarkBankWireFee + (amount - benchmarkBankWireFee) * (mid * 0.026);
+  const benchmarkCost = benchmarkBankWireFee + (amount - benchmarkBankWireFee) * 0.026;
 
   const fintechRate = mid * 0.9968;
   const fintechFees = 3.0 + amount * 0.0012;
   const fintechNet = (amount - fintechFees) * fintechRate;
-  const fintechSavings = benchmarkCost - (fintechFees + (mid - fintechRate) * (amount - fintechFees));
+  const fintechSavings = benchmarkCost - (fintechFees + (amount - fintechFees) * (1 - fintechRate / mid));
 
   const localRate = mid * 0.9955;
   const localFees = 4.5 + amount * 0.0008;
@@ -414,8 +414,8 @@ function buildMockQuote(
       fixedFee: 3.0,
       percentageFeeAmount: Number((amount * 0.0012).toFixed(2)),
       totalFees: Number(fintechFees.toFixed(2)),
-      spreadCost: Number(((mid - fintechRate) * (amount - fintechFees)).toFixed(2)),
-      totalEffectiveCost: Number((fintechFees + (mid - fintechRate) * (amount - fintechFees)).toFixed(2)),
+      spreadCost: Number(((amount - fintechFees) * (1 - fintechRate / mid)).toFixed(2)),
+      totalEffectiveCost: Number((fintechFees + (amount - fintechFees) * (1 - fintechRate / mid)).toFixed(2)),
       netLandingAmount: Number(fintechNet.toFixed(2)),
       estimatedHours: 4,
       reliabilityScore: 99.4,
@@ -436,8 +436,8 @@ function buildMockQuote(
       fixedFee: 4.5,
       percentageFeeAmount: Number((amount * 0.0008).toFixed(2)),
       totalFees: Number(localFees.toFixed(2)),
-      spreadCost: Number(((mid - localRate) * (amount - localFees)).toFixed(2)),
-      totalEffectiveCost: Number((localFees + (mid - localRate) * (amount - localFees)).toFixed(2)),
+      spreadCost: Number(((amount - localFees) * (1 - localRate / mid)).toFixed(2)),
+      totalEffectiveCost: Number((localFees + (amount - localFees) * (1 - localRate / mid)).toFixed(2)),
       netLandingAmount: Number(localNet.toFixed(2)),
       estimatedHours: 1.5,
       reliabilityScore: 99.1,
@@ -458,8 +458,8 @@ function buildMockQuote(
       fixedFee: 45.0,
       percentageFeeAmount: Number((amount * 0.0015).toFixed(2)),
       totalFees: Number(swiftFees.toFixed(2)),
-      spreadCost: Number(((mid - swiftRate) * (amount - swiftFees)).toFixed(2)),
-      totalEffectiveCost: Number((swiftFees + (mid - swiftRate) * (amount - swiftFees)).toFixed(2)),
+      spreadCost: Number(((amount - swiftFees) * (1 - swiftRate / mid)).toFixed(2)),
+      totalEffectiveCost: Number((swiftFees + (amount - swiftFees) * (1 - swiftRate / mid)).toFixed(2)),
       netLandingAmount: Number(swiftNet.toFixed(2)),
       estimatedHours: 48,
       reliabilityScore: 99.5,
@@ -772,4 +772,16 @@ export async function createAdminCorridor(payload: {
   const json = await res.json();
   if (!res.ok) throw new Error(json.message || 'Failed to create corridor');
   return json.data;
+}
+
+export async function apiJson(path: string, method = 'GET', body?: object): Promise<any> {
+  const token = await storage.getToken();
+  const res = await fetch(`${API_BASE_URL}${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  const json = await res.json();
+  if (!res.ok) throw new Error(json.message || 'Request failed.');
+  return json;
 }

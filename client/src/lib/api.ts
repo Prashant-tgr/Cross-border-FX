@@ -390,7 +390,7 @@ export async function fetchRoutingQuote(
   const fintechRate = mid * 0.9972;
 
   const benchmarkBankWireFee = 45.0;
-  const benchmarkCost = benchmarkBankWireFee + (mid - swiftRate) * (amount - benchmarkBankWireFee);
+  const benchmarkCost = benchmarkBankWireFee + (amount - benchmarkBankWireFee) * (1 - swiftRate / mid);
 
   const localFees = 4.5 + amount * 0.0008;
   const fintechFees = 3.0 + amount * 0.0012;
@@ -410,8 +410,8 @@ export async function fetchRoutingQuote(
       fixedFee: 3.0,
       percentageFeeAmount: Number((amount * 0.0012).toFixed(2)),
       totalFees: Number(fintechFees.toFixed(2)),
-      spreadCost: Number(((mid - fintechRate) * (amount - fintechFees)).toFixed(2)),
-      totalEffectiveCost: Number((fintechFees + (mid - fintechRate) * (amount - fintechFees)).toFixed(2)),
+      spreadCost: Number(((amount - fintechFees) * (1 - fintechRate / mid)).toFixed(2)),
+      totalEffectiveCost: Number((fintechFees + (amount - fintechFees) * (1 - fintechRate / mid)).toFixed(2)),
       netLandingAmount: Number(fintechNet.toFixed(2)),
       estimatedHours: 4,
       reliabilityScore: 99.4,
@@ -434,8 +434,8 @@ export async function fetchRoutingQuote(
       fixedFee: 4.5,
       percentageFeeAmount: Number((amount * 0.0008).toFixed(2)),
       totalFees: Number(localFees.toFixed(2)),
-      spreadCost: Number(((mid - localRate) * (amount - localFees)).toFixed(2)),
-      totalEffectiveCost: Number((localFees + (mid - localRate) * (amount - localFees)).toFixed(2)),
+      spreadCost: Number(((amount - localFees) * (1 - localRate / mid)).toFixed(2)),
+      totalEffectiveCost: Number((localFees + (amount - localFees) * (1 - localRate / mid)).toFixed(2)),
       netLandingAmount: Number(localNet.toFixed(2)),
       estimatedHours: 1.5,
       reliabilityScore: 99.1,
@@ -458,8 +458,8 @@ export async function fetchRoutingQuote(
       fixedFee: 45.0,
       percentageFeeAmount: Number((amount * 0.0015).toFixed(2)),
       totalFees: Number(swiftFees.toFixed(2)),
-      spreadCost: Number(((mid - swiftRate) * (amount - swiftFees)).toFixed(2)),
-      totalEffectiveCost: Number((swiftFees + (mid - swiftRate) * (amount - swiftFees)).toFixed(2)),
+      spreadCost: Number(((amount - swiftFees) * (1 - swiftRate / mid)).toFixed(2)),
+      totalEffectiveCost: Number((swiftFees + (amount - swiftFees) * (1 - swiftRate / mid)).toFixed(2)),
       netLandingAmount: Number(swiftNet.toFixed(2)),
       estimatedHours: 48,
       reliabilityScore: 99.5,
@@ -1014,4 +1014,11 @@ export async function createAdminCorridor(payload: {
     throw new Error(json.message || 'Failed to create corridor');
   }
   return json.data;
+}
+
+export async function apiJson(path: string, method = 'GET', body?: object): Promise<any> {
+  const res = await adminRequest(path, { method, ...(body ? { body: JSON.stringify(body) } : {}) });
+  const json = await res.json();
+  if (!res.ok) throw new Error(json.message || 'Request failed.');
+  return json;
 }

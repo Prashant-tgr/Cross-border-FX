@@ -5,18 +5,19 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
 import {
   API_BASE_URL, fetchAdminOverview, fetchAdminUsers, updateAdminUserPlan, fetchPaymentAdminOverview,
-  retryPaymentActivation, fetchAdminDashboard, fetchAdminRouterTransactions, fetchAdminCorridors,
+  retryPaymentActivation, fetchAdminRouterTransactions, fetchAdminCorridors,
   fetchAdminIssues, fetchAdminAudit, updateAdminRailConfig, createAdminCorridor,
 } from '../lib/api';
 import { storage } from '../lib/storage';
+import { AdminTickets } from '../components/Support';
 import { StatCard } from '../components/StatCard';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '../constants/theme';
 
 const SECTIONS = [
-  ['overview', 'Business Overview'], ['router', 'Transaction Operations'], ['paymentRail', 'Live Rail Spread & SLA Tuner'],
+  ['overview', 'Business Overview'], ['transferOverview', 'Transfer Overview'], ['router', 'Transaction Operations'], ['paymentRail', 'Live Rail Spread & SLA Tuner'],
   ['enterprises', 'Enterprise Management'], ['financial', 'Financial Performance'], ['fxAnalytics', 'FX & Corridor Analytics'],
   ['issues', 'Exceptions & Risk Monitoring'], ['system', 'System & Administration'],
-  ['supplierPartner', 'Supplier & Partner Management'], ['savingsAudit', 'Savings & Profit-Split Audit'],
+  ['supplierPartner', 'Supplier & Partner Management'],
 ] as const;
 type Section = (typeof SECTIONS)[number][0];
 
@@ -30,6 +31,16 @@ async function fetchSubscriptionOverview(filters: Record<string, string>) {
   });
   const json = await res.json();
   if (!res.ok) throw new Error(json.message || 'Unable to load subscription data.');
+  return json.data;
+}
+
+async function fetchTransferAnalytics(filters: Record<string, string>) {
+  const token = await storage.getToken();
+  const res = await fetch(`${API_BASE_URL}/admin/transfer-analytics?${new URLSearchParams(filters).toString()}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const json = await res.json();
+  if (!res.ok) throw new Error(json.message || 'Unable to load transfer analytics.');
   return json.data;
 }
 
@@ -83,6 +94,20 @@ function Stats({ items }: { items: Array<[string, string | number]> }) {
   );
 }
 
+function Bars({ title, rows }: { title: string; rows: Array<[string, number]> }) {
+  const max = Math.max(1, ...rows.map(([, v]) => v));
+  return (
+    <Card title={title} lines={rows.length ? [] : ['No data for these filters.']}>
+      {rows.map(([label, value]) => (
+        <View key={label}>
+          <Text style={styles.muted}>{label}: {value.toLocaleString()}</Text>
+          <View style={{ height: 6, width: `${(value / max) * 100}%`, backgroundColor: Colors.emerald, borderRadius: 3 }} />
+        </View>
+      ))}
+    </Card>
+  );
+}
+
 function Card({ title, lines, children }: { title: string; lines: string[]; children?: React.ReactNode }) {
   return (
     <View style={styles.card}>
@@ -93,9 +118,21 @@ function Card({ title, lines, children }: { title: string; lines: string[]; chil
   );
 }
 
-function Button({ label, onPress, color = Colors.purple, disabled }: { label: string; onPress: () => void; color?: string; disabled?: boolean }) {
+function Button({ label, onPress, color = '#7c3aed', disabled }: { label: string; onPress: () => void; color?: string; disabled?: boolean }) {
   return (
-    <Pressable disabled={disabled} onPress={onPress} style={[styles.button, { borderColor: color, opacity: disabled ? 0.4 : 1 }]}>
+    <Pressable disabled={disabled} onPress={onPress} accessibilityRole="button" style={({ pressed }) => [styles.button, { borderColor: color, backgroundColor: color, opacity: disabled ? 0.4 : pressed ? 0.7 : 1 }]}>
+      <Text style={{ color: '#ffffff', fontSize: FontSize.xs, fontWeight: FontWeight.bold }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+// Same toggle pill as the web kill switch: shows the status and is tappable.
+function Switch({ on, label, onPress }: { on: boolean; label: string; onPress: () => void }) {
+  const color = on ? Colors.emerald : Colors.rose;
+  return (
+    <Pressable accessibilityRole="switch" accessibilityState={{ checked: on }} onPress={onPress}
+      style={({ pressed }) => [styles.button, { flexDirection: 'row', alignItems: 'center', gap: 6, borderColor: on ? Colors.emeraldBorder : Colors.roseBorder, backgroundColor: on ? Colors.emeraldBg : Colors.roseBg, opacity: pressed ? 0.7 : 1 }]}>
+      <Ionicons name={on ? 'toggle' : 'toggle-outline'} size={18} color={color} />
       <Text style={{ color, fontSize: FontSize.xs, fontWeight: FontWeight.bold }}>{label}</Text>
     </Pressable>
   );
@@ -132,7 +169,7 @@ function Rail({ corridor, rail, done }: { corridor: string; rail: any; done: () 
         ))}
       </View>
       <View style={styles.row}>
-        <Button label={next.isActive ? 'Active Rail' : 'Disabled'} color={next.isActive ? Colors.emerald : Colors.rose} onPress={() => setDraft((d) => ({ ...d, isActive: !next.isActive }))} />
+        <Switch on={Boolean(next.isActive)} label={next.isActive ? 'Active Rail' : 'Disabled'} onPress={() => setDraft((d) => ({ ...d, isActive: !next.isActive }))} />
         <Button label="Save" disabled={!Object.keys(draft).length} onPress={save} />
       </View>
     </Card>
@@ -169,12 +206,14 @@ export default function AdminScreen() {
 function SectionView({ section }: { section: Section }) {
   const [search, setSearch] = useState('');
   const [filters, setFilters] = useState({ dateRange: 'all', corridor: 'all', status: 'all', enterprise: 'all' });
+  const [tf, setTf] = useState({ dateRange: 'all', corridor: 'all', status: 'all', enterprise: 'all' });
   const [picked, setPicked] = useState('USD-EUR');
   const [form, setForm] = useState({ source: 'USD', target: '', rate: '' });
 
   const { data, error, refresh } = useLive(async () => {
     switch (section) {
       case 'overview': return fetchSubscriptionOverview(filters);
+      case 'transferOverview': return fetchTransferAnalytics(tf);
       case 'router': return fetchAdminRouterTransactions(25, search);
       case 'paymentRail':
       case 'fxAnalytics': return fetchAdminCorridors();
@@ -185,10 +224,9 @@ function SectionView({ section }: { section: Section }) {
       }
       case 'issues': return fetchAdminIssues(search);
       case 'system': return fetchAdminAudit();
-      case 'savingsAudit': return fetchAdminDashboard();
       default: return null;
     }
-  }, `${section}|${search}|${JSON.stringify(filters)}`, section === 'financial' ? 20000 : 15000);
+  }, `${section}|${search}|${JSON.stringify(filters)}|${JSON.stringify(tf)}`, section === 'financial' ? 20000 : 15000);
 
   const filter = (key: keyof typeof filters, options: ReadonlyArray<readonly [string, string]>) => (
     <Chips value={filters[key]} onChange={(v) => setFilters((f) => ({ ...f, [key]: v }))} options={options} />
@@ -198,7 +236,28 @@ function SectionView({ section }: { section: Section }) {
   if (section === 'supplierPartner') {
     body = <Text style={styles.muted}>Supplier and partner records are not built yet.</Text>;
   } else if (data) {
-    if (section === 'overview') {
+    if (section === 'transferOverview') {
+      const k = data.kpis;
+      body = (
+        <>
+          {([['dateRange', [['all', 'All time'], ['7d', '7 days'], ['30d', '30 days'], ['90d', '90 days'], ['1y', '1 year']]],
+            ['corridor', [['all', 'All corridors'], ...data.options.corridors.map((c: string) => [c, c])]],
+            ['status', [['all', 'All statuses'], ['SETTLED', 'Settled'], ['IN_CLEARING', 'In clearing'], ['FAILED', 'Failed']]],
+            ['enterprise', [['all', 'All enterprises'], ...data.options.enterprises.map((e: any) => [e.id, e.name])]]] as Array<[keyof typeof tf, Array<[string, string]>]>).map(([name, options]) => (
+            <Chips key={name} value={tf[name]} onChange={(v) => setTf((f) => ({ ...f, [name]: v }))} options={options} />
+          ))}
+          <Stats items={[['Total Enterprises', k.totalEnterprises], ['Active Enterprises', k.activeEnterprises], ['Total Transactions', k.totalTransactions], ['Executed Transactions', k.successfulTransactions],
+            ['Volume (USD)', money(k.volumeUSD)], ['Revenue (USD)', money(k.revenueUSD)], ['Savings (USD)', money(k.savingsUSD)], ['Active Corridors', k.activeCorridors]]} />
+          <Bars title="Transaction Status" rows={data.statusBreakdown.map((r: any) => [r.name, r.value])} />
+          <Bars title="Volume Trend (USD)" rows={data.monthly.map((m: any) => [m.month, m.volume])} />
+          <Bars title="Top Corridors (USD)" rows={data.topCorridors.map((c: any) => [c.name, c.volume])} />
+          <Bars title="Monthly Revenue (USD)" rows={data.monthly.map((m: any) => [m.month, m.revenue])} />
+          <Bars title="Customer Savings (USD)" rows={data.monthly.map((m: any) => [m.month, m.savings])} />
+          <Bars title="Operational Health & Alerts" rows={[['In clearing', data.health.inClearing], ['Failed', data.health.failed], ['Past delivery estimate', data.health.slaOverdue], ['Disabled rails', data.health.disabledRails]]} />
+          {data.unconvertedCurrencies.length > 0 && <Text style={styles.muted}>No rate for {data.unconvertedCurrencies.join(', ')}; excluded from USD totals.</Text>}
+        </>
+      );
+    } else if (section === 'overview') {
       body = (
         <>
           <Stats items={[
@@ -252,7 +311,7 @@ function SectionView({ section }: { section: Section }) {
                 <View style={styles.row}>
                   <Button label={retainer ? 'Switch to split' : 'Switch to retainer'} onPress={() => confirm(`Change the billing model for ${u.email}?`,
                     () => updateAdminUserPlan(u._id, { pricingPlan: retainer ? 'basis_point_split' : 'fixed_retainer' }), refresh)} />
-                  <Button label={u.isActive ? 'Active' : 'Paused'} color={u.isActive ? Colors.emerald : Colors.rose} onPress={() => confirm(`${u.isActive ? 'Pause' : 'Activate'} ${u.email}?`,
+                  <Switch on={Boolean(u.isActive)} label={u.isActive ? 'Active' : 'Paused'} onPress={() => confirm(`${u.isActive ? 'Pause' : 'Activate'} ${u.email}?`,
                     () => updateAdminUserPlan(u._id, { isActive: !u.isActive }), refresh)} />
                 </View>
               </Card>
@@ -285,13 +344,16 @@ function SectionView({ section }: { section: Section }) {
         ...(data.failedTransfers || []).map((r: any) => [r._id, `Rail transfer ${r.referenceNumber}`, r.status]),
         ...(data.failedPayments || []).map((r: any) => [r._id, `Subscription payment ${r.providerPaymentId || r._id}`, r.status]),
         ...(data.failedWebhooks || []).map((r: any) => [r._id, `Webhook ${r.eventType}`, r.status]),
-        ...(data.supportTickets || []).map((r: any) => [r._id, `Ticket ${r.reference}`, r.status]),
       ];
-      body = rows.length ? rows.map(([id, title, status]) => <Card key={id} title={title} lines={[status]} />) : <Text style={styles.muted}>No exceptions found.</Text>;
+      body = (
+        <>
+          {rows.length ? rows.map(([id, title, status]) => <Card key={id} title={title} lines={[status]} />) : <Text style={styles.muted}>No system errors.</Text>}
+          <AdminTickets />
+        </>
+      );
     } else if (section === 'system') {
       body = data.map((r: any) => <Card key={r._id} title={r.action} lines={[`${r.targetType}:${r.targetId}`, `${r.actorId?.email || 'Unknown'} · ${new Date(r.createdAt).toLocaleString()}`]} />);
-    } else {
-      body = <Stats items={[['Customer Savings', money(data.customerSavings)], ['Router Profit Split', money(data.routingRevenue)]]} />;
+
     }
   }
 

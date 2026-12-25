@@ -19,7 +19,7 @@ export const calculateRoutingQuotes = async ({
   const benchmarkRate = midMarket * (1 - benchmarkSpreadBps / 10000);
   const benchmarkWireFee = 45.0;
   const benchmarkNetLand = Math.max(0, (amount - benchmarkWireFee) * benchmarkRate);
-  const benchmarkTotalCost = benchmarkWireFee + (midMarket - benchmarkRate) * Math.max(0, amount - benchmarkWireFee);
+  const benchmarkTotalCost = benchmarkWireFee + Math.max(0, amount - benchmarkWireFee) * (benchmarkSpreadBps / 10000);
 
   const evaluatedRoutes = feed.rails.map((rail) => {
     const fixedFee = rail.fixedFee;
@@ -30,7 +30,7 @@ export const calculateRoutingQuotes = async ({
     const netLandingAmount = Number((sourceAmountAfterDirectFees * rail.exchangeRate).toFixed(2));
 
     // Hidden FX Spread cost compared to pure mid-market
-    const spreadCost = (midMarket - rail.exchangeRate) * sourceAmountAfterDirectFees;
+    const spreadCost = sourceAmountAfterDirectFees * (rail.spreadBps / 10000);
     const totalEffectiveCost = Number((directFees + spreadCost).toFixed(2));
 
     // Customer savings compared to the standard commercial bank wire

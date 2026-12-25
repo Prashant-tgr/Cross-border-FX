@@ -184,7 +184,7 @@ export function RailTuner({ corridors, onChanged }: { corridors: any[]; onChange
                 </td>
               ))}
               <td className="px-4 py-3">
-                <button type="button" onClick={() => edit(rail, { isActive: !next.isActive })} className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold ${next.isActive ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400' : 'border-rose-500/30 bg-rose-500/10 text-rose-400'}`}>
+                <button type="button" role="switch" aria-checked={Boolean(next.isActive)} aria-label={`${rail.name} kill switch`} onClick={() => edit(rail, { isActive: !next.isActive })} className={`inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-bold ${next.isActive ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20' : 'border-rose-500/30 bg-rose-500/10 text-rose-400 hover:bg-rose-500/20'}`}>
                   {next.isActive ? <ToggleRight className="h-4 w-4" /> : <ToggleLeft className="h-4 w-4" />}
                   {next.isActive ? 'Active Rail' : 'Disabled'}
                 </button>
